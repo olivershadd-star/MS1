@@ -413,6 +413,73 @@ int main()
         }
     }
 
+    // ------------------------------------------------------------------ K. Regles de l'art : lissage des parametres, silence, temps reel
+    std::printf ("\n== K. REGLES DE L'ART : bouton tourne vite (zipper), silence prolonge (denormaux)\n");
+    {
+        std::printf ("K1. SAUTS A CHAQUE CHANGEMENT BRUSQUE (valeur alternee a chaque bloc de %d echantillons ; rapport saut a la frontiere / plus grand saut ordinaire : proche de 1 = propre, > 1,5 = clic)\n", BLOCK);
+        struct Case { const char* id; float a, b; const char* label; bool sine; };
+        const Case cases[] = { { "cutoff", 600.0f, 8000.0f, "cutoff 600 <-> 8000 Hz", false }, { "master", 0.3f, 1.0f, "volume master 0,3 <-> 1", true },
+                               { "voiceGain", -12.0f, 0.0f, "gain de voix -12 <-> 0 dB", true }, { "position", 0.1f, 0.9f, "position de table 0,1 <-> 0,9", false },
+                               { "oscALevel", 0.2f, 1.0f, "niveau oscillateur A 0,2 <-> 1", true }, { "resonance", 0.7f, 8.0f, "resonance 0,7 <-> 8", false },
+                               { "drive", 0.0f, 0.8f, "drive 0 <-> 0,8", true }, { "spread", 0.0f, 1.0f, "largeur stereo 0 <-> 1", true } };
+        for (const auto& c : cases)
+        {
+            auto run = [&] (bool automate)
+            {
+                saw (); setP (proc, "cutoff", 3000.0f); setP (proc, "unison", 3.0f); setP (proc, "oscALevel", 0.8f);
+                if (c.sine) { setP (proc, "position", 0.0f); setP (proc, "cutoff", 20000.0f); }
+                setP (proc, c.id, c.a);
+                proc.reset();
+                std::vector<float> x;
+                juce::AudioBuffer<float> buf (2, BLOCK);
+                for (int b = 0; b < 400; ++b)
+                {
+                    juce::MidiBuffer midi;
+                    if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 0);
+                    if (automate && b >= 120) setP (proc, c.id, (b % 2) ? c.b : c.a);
+                    buf.clear();
+                    proc.processBlock (buf, midi);
+                    for (int i = 0; i < BLOCK; ++i) x.push_back (0.5f * (buf.getSample (0, i) + buf.getSample (1, i)));
+                }
+                // rapport : plus grand saut d'echantillon a une frontiere de bloc / plus grand saut ailleurs dans la meme zone
+                double ordinary = 0, worst = 0;
+                for (size_t i = (size_t) (121 * BLOCK); i < x.size(); ++i)
+                {
+                    const double d = std::abs (x[i] - x[i - 1]);
+                    if (i % BLOCK == 0) worst = juce::jmax (worst, d); else ordinary = juce::jmax (ordinary, d);
+                }
+                const double sd = ordinary;
+                return worst / juce::jmax (1.0e-9, sd);
+            };
+            const double base = run (false), auto_ = run (true);
+            std::printf ("    %-32s rapport au repos %4.1f   en alternance %5.1f %s\n", c.label, base, auto_, auto_ > 1.5 ? "  <-- CLIC" : (auto_ > 1.15 ? "  (limite)" : ""));
+        }
+    }
+    {
+        std::printf ("K2. SILENCE PROLONGE : charge du processeur par tranche de 5 s apres la fin d'une note (reverbe et delay allonges)\n");
+        saw (); setP (proc, "reverbMix", 0.5f); setP (proc, "reverbSize", 0.9f); setP (proc, "delayMix", 0.35f); setP (proc, "delayFeedback", 0.6f);
+        setP (proc, "chorusMix", 0.5f); setP (proc, "phaserMix", 0.5f); setP (proc, "filterType", 6.0f);
+        proc.reset();
+        juce::AudioBuffer<float> buf (2, BLOCK);
+        const int blocksPerSec = (int) (SR / BLOCK);
+        std::vector<double> seg;
+        double acc = 0; int cnt = 0;
+        for (int b = 0; b < blocksPerSec * 36; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 0);
+            if (b == blocksPerSec) midi.addEvent (juce::MidiMessage::noteOff (1, 48), 0);
+            buf.clear();
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            proc.processBlock (buf, midi);
+            const double el = std::chrono::duration<double> (std::chrono::high_resolution_clock::now() - t0).count();
+            if (b >= blocksPerSec * 6) { acc += el; ++cnt; if (cnt == blocksPerSec * 5) { seg.push_back (100.0 * acc / (cnt * (double) BLOCK / SR)); acc = 0; cnt = 0; } }
+        }
+        for (size_t i = 0; i < seg.size(); ++i) std::printf ("    de %2zu s a %2zu s apres la note : %.2f %% de CPU\n", 6 + 5 * i, 11 + 5 * i, seg[i]);
+        const double ratio = seg.back() / juce::jmax (0.01, seg.front());
+        std::printf ("    rapport derniere / premiere tranche : %.2f %s\n", ratio, ratio > 1.8 ? "  <-- DERIVE (denormaux ?)" : "(stable)");
+    }
+
     // ------------------------------------------------------------------ D. Sensibilite des potards
     std::printf ("\n== D. POTARDS : changement audible entre minimum et maximum (dB moyen par bande ; <1,5 = presque rien)\n");
     struct K { const char* id; const char* label; float lo, hi; };

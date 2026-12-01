@@ -739,6 +739,7 @@ void SynthVoice::startNote (int midiNote, float vel, juce::SynthesiserSound*, in
         filter.reset();
         filter2.reset();
         nlf.reset();
+        voiceGainSm = -1.0f;
     }
 
     adsr.noteOn();
@@ -1488,7 +1489,9 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
 
         // Volume
         const float ampMod = juce::jlimit (0.0f, 2.0f, 1.0f + tgt[9]);
-        const float env = adsr.getNextSample() * ampVel * ampMod * 0.45f * voiceGain * keyGainNow;     // +5 dB par rapport à avant : les sons seuls (kicks, hats) étaient trop bas
+        if (voiceGainSm < 0.0f) voiceGainSm = voiceGain;
+        voiceGainSm += 0.003f * (voiceGain - voiceGainSm);
+        const float env = adsr.getNextSample() * ampVel * ampMod * 0.45f * voiceGainSm * keyGainNow;     // +5 dB par rapport à avant : les sons seuls (kicks, hats) étaient trop bas
         l *= env;
         r *= env;
 
