@@ -399,6 +399,30 @@ int main()
         std::printf ("    %d reglages testes, %d problemes, crete maximale %.2f\n", total, bad, worst);
     }
     {
+        static const char* fn[] = { "LP 24 (reference lineaire)", "ECHELLE", "DIODE", "SALE LP", "SALE BP", "SALE HP", "CASCADE" };
+        static const int ft[] = { 1, 6, 7, 8, 9, 10, 11 };
+        std::printf("J6. REPLIEMENT DES FILTRES A CARACTERE : residu non harmonique (dB) a C3 / C5, cutoff 3000 Hz, reso 6, drive 0,8, selon la qualite (plus bas = mieux)\n");
+        std::printf("    %-27s %-19s %-19s %-19s\n", "", "ECO (1x)", "NORMAL (2x)", "HAUTE (4x)");
+        for (int t = 0; t < 7; ++t)
+        {
+            std::printf("    %-27s", fn[t]);
+            for (int q = 0; q < 3; ++q)
+            {
+                double v[2];
+                for (int n = 0; n < 2; ++n)
+                {
+                    saw (); setP (proc, "quality", (float) q); setP (proc, "filterType", (float) ft[t]); setP (proc, "cutoff", 3000.0f);
+                    setP (proc, "resonance", 6.0f); setP (proc, "drive", 0.8f);
+                    auto r = render (proc, { n == 0 ? 48 : 72 }, 1.6, 0.2);
+                    v[n] = inharmonicDb (r.m, hz (n == 0 ? 48 : 72));
+                }
+                std::printf(" %6.1f / %6.1f     ", v[0], v[1]);
+            }
+            std::printf("\n");
+        }
+        setP (proc, "quality", 1.0f);
+    }
+    {
         std::printf ("J5. EFFETS : chorus et phaser refaits (niveau de sortie et absence de valeurs aberrantes)\n");
         for (int which = 0; which < 2; ++which)
         {

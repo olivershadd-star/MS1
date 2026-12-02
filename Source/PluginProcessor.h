@@ -421,6 +421,13 @@ private:
             core (l, r, active, [&] (float x, int) { return sh (x); }, wl, wr, dryL, dryR);
         }
 
+        // Fonction avec état par canal : sh (x, canal) ; utilisée par les filtres à caractère (leur état avance à la cadence suréchantillonnée)
+        template <class F>
+        void runCh (float l, float r, F sh, float& wl, float& wr, float& dryL, float& dryR)
+        {
+            core (l, r, true, sh, wl, wr, dryL, dryR);
+        }
+
         // Avec antialiasing par primitive : y = (F(x) - F(x1)) / (x - x1), F = primitive de la fonction f.
         // Combiné avec le suréchantillonnage, le repliement des fonctions dures (écrêtage, repli, tanh) baisse nettement.
         template <class F, class IF>
@@ -503,8 +510,8 @@ private:
     Decim oscDec;
     std::array<float, 16> oDlyL {}, oDlyR {};   // retard du signal des oscillateurs quand le suréchantillonnage est inutile
     int oDlyPos = 0;
-    Os2 driveOs, distOs;
-    Os4 distOs4;                 // repli d'onde (FOLD) : spectre très large, suréchantillonné 4 fois
+    Os2 driveOs, distOs, nlOs;       // nlOs : filtres à caractère à 2x (qualité normale)
+    Os4 distOs4, nlOs4;               // 4x : repli d'onde (FOLD) et filtres à caractère en qualité HAUTE          // nlOs4 : filtres à caractère à 4x (qualité haute) ;                // repli d'onde (FOLD) : spectre très large, suréchantillonné 4 fois
 };
 
 //==============================================================================

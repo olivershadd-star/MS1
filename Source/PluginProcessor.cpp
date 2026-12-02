@@ -739,6 +739,7 @@ void SynthVoice::startNote (int midiNote, float vel, juce::SynthesiserSound*, in
         filter.reset();
         filter2.reset();
         nlf.reset();
+        nlOs.reset();  nlOs4.reset();
         voiceGainSm = -1.0f;
     }
 
@@ -1330,8 +1331,9 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
             const float d = 1.0f + driveNow * 10.0f;
             const float inv = 1.0f / std::tanh (d);
             float wl, wr, d0l, d0r;
-            driveOs.runAdaa (l, r, driveNow > 0.001f, [&] (float x) { return std::tanh (x * d) * inv; },
-                             [&] (float x) { return ms::logCosh (x * d) * inv / d; }, wl, wr, d0l, d0r);
+            auto shD = [&] (float x) { return std::tanh (x * d) * inv; };
+            auto prD = [&] (float x) { return ms::logCosh (x * d) * inv / d; };
+            driveOs.runAdaa (l, r, driveNow > 0.001f, shD, prD, wl, wr, d0l, d0r);
             l = d0l + driveNow * (wl - d0l);
             r = d0r + driveNow * (wr - d0r);
         }
@@ -1347,8 +1349,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         const float octaves = (fltAmount + tgt[10]) * fEnv * 5.0f + tgt[3] * 5.0f + velTerm + fltKey * keyOct;
         const float cutoff = juce::jlimit (20.0f, 20000.0f, baseCutoff * std::exp2 (octaves));
         filter.setCutoffFrequency (cutoff);
-        if (nlType && (i & 3) == 0)
-            nlf.set (filterType - 6, sr, cutoff, juce::jlimit (0.5f, 10.0f, baseRes + (resonanceModulated ? tgt[4] * 4.0f : 0.0f)), driveNow);
+        if (nlType && (i & 3) == 0)     // à cadence suréchantillonnée osF x sr : set() attend la moitié de cette cadence (il fait 2 sous-pas)
+            nlf.set (filterType - 6, osF > 1 ? sr * (double) osF * 0.5 : sr, cutoff, juce::jlimit (0.5f, 10.0f, baseRes + (resonanceModulated ? tgt[4] * 4.0f : 0.0f)), driveNow);
         if (twoPole || notch)
             filter2.setCutoffFrequency (cutoff);
         if (resonanceModulated)
@@ -1385,8 +1387,19 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         }
         else if (nlType)
         {
-            l = nlf.process (0, l);
-            r = nlf.process (1, r);
+            if (osF > 1)             // vrai suréchantillonnage : l'état du filtre tourne à 2x ou 4x, l'écrêtage interne se replie beaucoup moins
+            {
+                float wl, wr, d0l, d0r;
+                auto sh = [&] (float x, int ch) { return nlf.sub (ch, x); };
+                if (osF >= 4) nlOs4.runCh (l, r, sh, wl, wr, d0l, d0r);
+                else          nlOs.runCh  (l, r, sh, wl, wr, d0l, d0r);
+                l = wl;  r = wr;
+            }
+            else
+            {
+                l = nlf.process (0, l);
+                r = nlf.process (1, r);
+            }
         }
         else if (notch)
         {
