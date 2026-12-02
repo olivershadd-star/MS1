@@ -504,6 +504,118 @@ int main()
         std::printf ("    rapport derniere / premiere tranche : %.2f %s\n", ratio, ratio > 1.8 ? "  <-- DERIVE (denormaux ?)" : "(stable)");
     }
 
+    // ------------------------------------------------------------------ L. Moteur vivant (v1.2)
+    std::printf ("\n== L. MOTEUR VIVANT : voix jamais identiques, LFO libres, enveloppes naturelles, velocite, nouvelles routes\n");
+    auto freqIn = [&] (const std::vector<float>& x, double t0, double t1)
+    {
+        const size_t a = (size_t) (t0 * SR), b = juce::jmin (x.size() - 1, (size_t) (t1 * SR));
+        double first = -1, last = -1; int n = 0;
+        for (size_t i = a; i < b; ++i)
+            if (x[i] <= 0.0f && x[i + 1] > 0.0f)
+            {
+                const double t = (double) i + (double) (-x[i]) / (double) (x[i + 1] - x[i]);
+                if (first < 0) first = t;
+                last = t; ++n;
+            }
+        return n > 2 ? (n - 1) * SR / (last - first) : 0.0;
+    };
+    {
+        std::printf ("L1. DERIVE ET TOLERANCES (note 60, filtre passe-bas a 300 Hz, 8 notes successives, 4 s)\n");
+        std::vector<double> mean, within;
+        for (int n = 0; n < 8; ++n)
+        {
+            saw (); setP (proc, "cutoff", 300.0f); setP (proc, "resonance", 0.7f);
+            auto r = render (proc, { 60 }, 4.0, 0.1);
+            const double f1 = freqIn (r.m, 0.5, 1.5), f2 = freqIn (r.m, 1.5, 2.5), f3 = freqIn (r.m, 2.5, 3.5);
+            mean.push_back (1200.0 * std::log2 ((f1 + f2 + f3) / 3.0 / hz (60)));
+            within.push_back (1200.0 * std::log2 (juce::jmax (f1, juce::jmax (f2, f3)) / juce::jmin (f1, juce::jmin (f2, f3))));
+        }
+        double m = 0, sd = 0, w = 0;
+        for (double v : mean) m += v;  m /= (double) mean.size();
+        for (double v : mean) sd += (v - m) * (v - m);
+        sd = std::sqrt (sd / (double) mean.size());
+        for (double v : within) w += v;  w /= (double) within.size();
+        std::printf ("    ecart d'accord entre notes : ecart-type %.1f cents (moyenne %.1f) ; variation pendant une note (1 s a 3,5 s) : %.1f cents en moyenne\n", sd, m, w);
+    }
+    {
+        std::printf ("L2. LFO LIBRES : meme LFO (4 Hz) sur le volume, deux notes successives : correlation des enveloppes (1,00 = identiques)\n");
+        saw ();
+        setP (proc, "lfoRate", 4.0f); setP (proc, "lfoSync", 0.0f); setP (proc, "lfoShape", 0.0f);
+        setP (proc, "mx1Src", 1.0f); setP (proc, "mx1Dst", 9.0f); setP (proc, "mx1Amt", 0.8f);
+        auto series = [&] (const std::vector<float>& x)
+        {
+            std::vector<double> v;
+            for (double t = 0.3; t < 1.8; t += 0.02) v.push_back (rmsRange (x, t, t + 0.02));
+            return v;
+        };
+        double cs[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            auto a = series (render (proc, { 60 }, 2.0, 0.1).m), b = series (render (proc, { 60 }, 2.0, 0.1).m);
+            double ma = 0, mb = 0; for (size_t i = 0; i < a.size(); ++i) { ma += a[i]; mb += b[i]; }
+            ma /= (double) a.size(); mb /= (double) b.size();
+            double sab = 0, saa = 0, sbb = 0;
+            for (size_t i = 0; i < a.size(); ++i) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) * (a[i] - ma); sbb += (b[i] - mb) * (b[i] - mb); }
+            cs[k] = sab / std::sqrt (juce::jmax (1.0e-12, saa * sbb));
+        }
+        std::printf ("    correlation entre deux notes : %.2f, %.2f, %.2f\n", cs[0], cs[1], cs[2]);
+        setP (proc, "mx1Amt", 0.0f);
+    }
+    {
+        std::printf ("L3. ENVELOPPES NATURELLES : attaque 200 ms puis relachement 400 ms (niveau en dB par rapport au maximum)\n");
+        saw (); setP (proc, "attack", 0.2f); setP (proc, "release", 0.4f); setP (proc, "cutoff", 20000.0f);
+        auto r = render (proc, { 60 }, 1.0, 0.6);
+        double mx = 0; for (double t = 0.0; t < 1.0; t += 0.02) mx = juce::jmax (mx, rmsRange (r.m, t, t + 0.02));
+        std::printf ("    attaque :");
+        for (double t : { 0.03, 0.06, 0.1, 0.15, 0.19 }) std::printf (" %.0f ms %.1f dB |", t * 1000, db (rmsRange (r.m, t, t + 0.01) / mx));
+        std::printf ("\n    relachement :");
+        for (double t : { 0.05, 0.1, 0.2, 0.3, 0.38 }) std::printf (" +%.0f ms %.1f dB |", t * 1000, db (rmsRange (r.m, 1.0 + t, 1.0 + t + 0.01) / mx));
+        std::printf ("\n");
+    }
+    {
+        std::printf ("L4. VELOCITE : note 60 jouee a 0,3 puis 0,9 (niveau, centre de gravite spectral)\n");
+        for (float v : { 0.3f, 0.9f })
+        {
+            saw (); setP (proc, "velAmp", 1.0f); setP (proc, "velFilter", 0.5f); setP (proc, "cutoff", 2500.0f);
+            auto r = render (proc, { 60 }, 1.2, 0.2, v);
+            std::printf ("    velocite %.1f : niveau %.1f dB, centre %.0f Hz\n", v, db (rmsRange (r.m, 0.3, 1.0)), centroidHz (r.m, 0.3, 1.0));
+        }
+    }
+    {
+        std::printf ("L5. ROUTES AJOUTEES : macro 1 pilote la vitesse du LFO (LFO 2 Hz sur le volume) et le niveau de A\n");
+        saw ();
+        setP (proc, "lfoRate", 2.0f); setP (proc, "lfoSync", 0.0f); setP (proc, "lfoShape", 0.0f);
+        setP (proc, "mx1Src", 1.0f); setP (proc, "mx1Dst", 9.0f); setP (proc, "mx1Amt", 0.8f);
+        setP (proc, "mx2Src", 9.0f); setP (proc, "mx2Dst", 23.0f); setP (proc, "mx2Amt", 0.667f);
+        for (float mval : { 0.0f, 1.0f })
+        {
+            setP (proc, "macro1", mval);
+            auto r = render (proc, { 60 }, 3.0, 0.1);
+            std::vector<double> v;
+            for (double t = 0.2; t < 2.9; t += 0.01) v.push_back (rmsRange (r.m, t, t + 0.01));
+            double m = 0; for (double x : v) m += x; m /= (double) v.size();
+            int cr = 0; for (size_t i = 1; i < v.size(); ++i) if ((v[i - 1] - m) < 0 && (v[i] - m) >= 0) ++cr;
+            std::printf ("    macro 1 = %.0f : %d cycles de LFO en 2,7 s (attendu %s)\n", mval, cr, mval < 0.5f ? "environ 5" : "environ 22");
+        }
+        setP (proc, "mx1Amt", 0.0f); setP (proc, "mx2Amt", 0.0f); setP (proc, "macro1", 0.0f);
+        setP (proc, "mx3Src", 9.0f); setP (proc, "mx3Dst", 25.0f); setP (proc, "mx3Amt", -1.0f);
+        float lv[2];
+        for (int k = 0; k < 2; ++k) { setP (proc, "macro1", (float) k); lv[k] = db (rmsRange (render (proc, { 60 }, 1.2, 0.1).m, 0.3, 1.0)); }
+        std::printf ("    niveau de A : macro 0 = %.1f dB, macro 1 = %.1f dB\n", lv[0], lv[1]);
+        setP (proc, "mx3Amt", 0.0f); setP (proc, "macro1", 0.0f);
+    }
+    {
+        std::printf ("L6. COUT : accord de 8 notes, CPU par voix (avant v1.2 : environ 0,9 %%) et repliement d'un dent de scie ouvert (C3 / C5)\n");
+        saw (); setP (proc, "cutoff", 20000.0f);
+        auto r = render (proc, { 48, 50, 52, 53, 55, 57, 59, 60 }, 2.0, 0.2);
+        std::printf ("    CPU : %.2f %% par voix\n", r.cpu * 100.0 / 8.0);
+        saw (); setP (proc, "cutoff", 20000.0f);
+        ms::lifeScale = 0.0f;                  // hauteur exacte pour cette mesure (la mesure suppose des harmoniques exactes)
+        double v[2]; for (int n = 0; n < 2; ++n) v[n] = inharmonicDb (render (proc, { n == 0 ? 48 : 72 }, 1.6, 0.2).m, hz (n == 0 ? 48 : 72));
+        ms::lifeScale = 1.0f;
+        std::printf ("    residu inharmonique (vie coupee pour la mesure) : %.1f / %.1f dB\n", v[0], v[1]);
+    }
+
     // ------------------------------------------------------------------ D. Sensibilite des potards
     std::printf ("\n== D. POTARDS : changement audible entre minimum et maximum (dB moyen par bande ; <1,5 = presque rien)\n");
     struct K { const char* id; const char* label; float lo, hi; };

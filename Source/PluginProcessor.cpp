@@ -538,8 +538,8 @@ static float lfoValue (int shape, double ph)
 }
 
 SynthVoice::SynthVoice (juce::AudioProcessorValueTreeState& state, const WavetableBank& wavetables,
-                        std::atomic<float>& modWheelRef, std::atomic<double>& bpmRef)
-    : apvts (state), bank (wavetables), modWheel (modWheelRef), hostBpm (bpmRef)
+                        std::atomic<float>& modWheelRef, std::atomic<float>& pressureRef, std::atomic<double>& bpmRef)
+    : apvts (state), bank (wavetables), modWheel (modWheelRef), pressure (pressureRef), hostBpm (bpmRef)
 {
     for (int s = 0; s < numMixSlots; ++s)
     {
@@ -692,10 +692,22 @@ void SynthVoice::startNote (int midiNote, float vel, juce::SynthesiserSound*, in
         for (auto& n : noiseGen)
             n = NoiseGen();
         crushCount = 0;
-        lfoPhase = 0.0;
-        lfo2Phase = 0.0;
-        lfo3Phase = 0.0;
-        lfo4Phase = 0.0;
+        // LFO libres : phase de depart propre a la voix (les LFO synchronises au tempo gardent leur synchro)
+        lfoPhase  = (int) param ("lfoSync")  == 0 ? (double) rng.nextFloat() : 0.0;
+        lfo2Phase = (int) param ("lfo2Sync") == 0 ? (double) rng.nextFloat() : 0.0;
+        lfo3Phase = (int) param ("lfo3Sync") == 0 ? (double) rng.nextFloat() : 0.0;
+        lfo4Phase = (int) param ("lfo4Sync") == 0 ? (double) rng.nextFloat() : 0.0;
+        // tolerances de la voix : jamais deux voix identiques
+        tolPitch = (rng.nextFloat() * 2.0f - 1.0f) * 0.04f * ms::lifeScale;       // +-4 cents
+        tolCut   = (rng.nextFloat() * 2.0f - 1.0f) * 0.15f * ms::lifeScale;       // +-0,15 octave
+        tolLvl   = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * 0.06f * ms::lifeScale; // +-0,5 dB
+        envJit   = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * 0.03f; // +-3 % sur les durees
+        for (int j = 0; j < 4; ++j) { drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * ms::lifeScale; drV[j] = drT[j] * 0.6f; }
+        drCount = 0;
+        finLp[0] = finLp[1] = 0.0f;
+        finXp[0] = finXp[1] = finFp[0] = finFp[1] = 0.0f;
+        shAmp.reset(); shFlt.reset(); shMod.reset();
+        rateMul[0] = rateMul[1] = rateMul[2] = rateMul[3] = 1.0f;
         drawPhase = 0.0;
         oscDec.reset();
         driveOs.reset();
@@ -790,9 +802,9 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     // --- Enveloppes (les durées de decay peuvent être modulées par la matrice, voir plus bas)
     const float ampA = param ("attack"),    ampD = param ("decay"),    ampS = param ("sustain"),    ampR = fastRel ? 0.005f : param ("release");
     const float fltA = param ("fltAttack"), fltD = param ("fltDecay"), fltS = param ("fltSustain"), fltR = param ("fltRelease");
-    adsr.setParameters   ({ ampA, ampD, ampS, ampR });
-    modEnv.setParameters ({ param ("modAttack"), param ("modDecay"), param ("modSustain"), param ("modRelease") });
-    fltEnv.setParameters ({ fltA, fltD, fltS, fltR });
+    adsr.setParameters   ({ ampA * envJit, ampD * envJit, ampS, ampR * envJit });
+    modEnv.setParameters ({ param ("modAttack") * envJit, param ("modDecay") * envJit, param ("modSustain"), param ("modRelease") * envJit });
+    fltEnv.setParameters ({ fltA * envJit, fltD * envJit, fltS, fltR * envJit });
 
     // --- Qualité : 0 ECO (aucun suréchantillonnage), 1 NORMAL (2x), 2 HAUTE (4x sur les oscillateurs)
     {
@@ -870,6 +882,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     bool resonanceModulated = false;
     bool envTimeModulated = false;
     bool pitchModulated = false;
+    bool lfoRateRouted = false;
 
     for (int s = 0; s < numMixSlots; ++s)
     {
@@ -887,6 +900,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
                 envTimeModulated = true;
             if (sl.dst == 20)
                 pitchModulated = true;
+            if (sl.dst == 23 || sl.dst == 24)
+                lfoRateRouted = true;
         }
     }
 
@@ -1098,6 +1113,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         return v;
     };
 
+    const float envSm = 1.0f - std::exp (-1.0f / (0.002f * (float) sr));
+    const float finA  = 1.0f - std::exp (-(float) ms::twoPi * 6500.0f / (float) sr);
     const int pitchStep = (std::abs (pitchAmt) > 0.01f || pitchModulated) ? 8 : 32;     // mise à jour plus fine pour une chute de hauteur rapide
 
     for (int i = 0; i < numSamples; ++i)
@@ -1106,8 +1123,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         const float fadeG = lfoFade > 0.001f ? (float) juce::jmin (1.0, noteSamples / ((double) lfoFade * sr)) : 1.0f;
         noteSamples += 1.0;
 
-        const float lfo  = lfoAt (0, lfoShape,  lfoPhase,  lfoInc)  * fadeG;
-        const float lfo2 = lfoAt (1, lfo2Shape, lfo2Phase, lfo2Inc) * fadeG;
+        const float lfo  = lfoAt (0, lfoShape,  lfoPhase,  lfoInc  * rateMul[0]) * fadeG;
+        const float lfo2 = lfoAt (1, lfo2Shape, lfo2Phase, lfo2Inc * rateMul[1]) * fadeG;
         const float lfo3 = lfoAt (2, lfo3Shape, lfo3Phase, lfo3Inc) * fadeG;
         const float lfo4 = lfoAt (3, lfo4Shape, lfo4Phase, lfo4Inc) * fadeG;
 
@@ -1126,34 +1143,52 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
                 drawPhase -= 1.0;
         }
 
-        const float mEnv = modEnv.getNextSample();
-        const float fEnv = fltEnv.getNextSample();
+        const float mEnv = shMod.run (modEnv.getNextSample(), envSm);
+        const float fEnv = shFlt.run (fltEnv.getNextSample(), envSm);
+        if ((i & 31) == 0)                 // derive lente : la voix bouge d'elle-meme (1 mouvement toutes les 0,35 a 1,75 s)
+        {
+            if (--drCount <= 0)
+            {
+                for (int j = 0; j < 4; ++j) drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * ms::lifeScale;
+                drCount = (int) (sr * (0.35 + 1.4 * (double) rng.nextFloat()) / 32.0);
+            }
+            const float a = 1.0f - std::exp (-32.0f / (0.9f * (float) sr));
+            for (int j = 0; j < 4; ++j) drV[j] += a * (drT[j] - drV[j]);
+        }
 
-        std::array<float, 17> src {};
+        std::array<float, 18> src {};
         src[1] = lfo;  src[2] = mEnv;  src[3] = fEnv;  src[4] = velocity;
         src[5] = keyNorm;  src[6] = wheel;  src[7] = noteRandom;
         src[8] = lfo2;
         src[9] = macros[0];  src[10] = macros[1];  src[11] = macros[2];  src[12] = macros[3];
         src[13] = pitchEnvVal;
-        src[14] = lfo3;  src[15] = lfo4;  src[16] = drawVal;
+        src[14] = lfo3;  src[15] = lfo4;  src[16] = drawVal;  src[17] = pressure.load();
 
-        std::array<float, 23> tgt {};
+        std::array<float, 26> tgt {};
         for (int s = 0; s < numSlots; ++s)
         {
             const auto& sl = slots[(size_t) s];
             tgt[(size_t) sl.dst] += sl.amt * shapeCurve (sl.crv, src[(size_t) sl.src]);
         }
 
+        if (! lfoRateRouted)
+            rateMul[0] = rateMul[1] = 1.0f;
+        else if ((i & 7) == 0)
+        {
+            rateMul[0] = std::exp2 (tgt[23] * 3.0f);
+            rateMul[1] = std::exp2 (tgt[24] * 3.0f);
+        }
+
         if ((i % pitchStep) == 0)
         {
-            modPitch  = tgt[5] * 12.0f + (pitchAmt + tgt[20] * 48.0f) * pitchEnvVal;
+            modPitch  = tgt[5] * 12.0f + (pitchAmt + tgt[20] * 48.0f) * pitchEnvVal + tolPitch + drV[0] * 0.06f;
             detuneNow = juce::jlimit (0.0f, 100.0f, detune + tgt[6] * 50.0f);
             updatePitch (pitchStep);
 
             if (envTimeModulated)       // un LFO ou une macro peut faire varier la durée des enveloppes
             {
-                adsr.setParameters   ({ ampA, juce::jlimit (0.001f, 20.0f, ampD * std::exp2 (tgt[12] * 3.0f)), ampS, ampR });
-                fltEnv.setParameters ({ fltA, juce::jlimit (0.001f, 20.0f, fltD * std::exp2 (tgt[13] * 3.0f)), fltS, fltR });
+                adsr.setParameters   ({ ampA * envJit, juce::jlimit (0.001f, 20.0f, ampD * envJit * std::exp2 (tgt[12] * 3.0f)), ampS, ampR * envJit });
+                fltEnv.setParameters ({ fltA * envJit, juce::jlimit (0.001f, 20.0f, fltD * envJit * std::exp2 (tgt[13] * 3.0f)), fltS, fltR * envJit });
             }
         }
 
@@ -1162,9 +1197,10 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         noiseEnvVal *= noiseCoef;
 
         // Position dans la wavetable = réglage de base + LFO + enveloppe de modulation + matrice
-        const float posA = position.getNextValue() + lfoDepth * lfo + (modAmount + tgt[11]) * mEnv + tgt[1];
+        const float posA = position.getNextValue() + lfoDepth * lfo + (modAmount + tgt[11]) * mEnv + tgt[1] + (velocity - 0.5f) * 0.12f + drV[1] * 0.03f;
         const float posBNow = posB + tgt[2];
         const float levelBNow = juce::jlimit (0.0f, 1.0f, levelB + tgt[7]);
+        const float levelANow = juce::jlimit (0.0f, 1.0f, levelA + tgt[25]);
 
         // Oscillateurs A et B (avec unison) : warp, FM (B fait vibrer la phase de A) et ring (A x B)
         const float warpA = juce::jlimit (0.0f, 1.0f, warpAmtA + tgt[14]);
@@ -1207,7 +1243,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
 
             const float sA = bank.getSample (tabA, posA, juce::jmin (mipA + warpMipExtra (warpModeA, warpA) + (fm > 0.85f ? 8 : (fm > 0.6f ? 6 : (fm > 0.35f ? 4 : (fm > 0.15f ? 2 : 0)))), WavetableBank::numLevels - 1), warpPhase (warpModeA, warpA, phaseA));
 
-            float s = levelA * sA * (1.0f - am + am * (0.5f + 0.5f * sB)) + levelBNow * sB;
+            float s = levelANow * sA * (1.0f - am + am * (0.5f + 0.5f * sB)) + levelBNow * sB;
             if (ring > 0.001f)
                 s += ring * (sA * sB * 1.4f - s);
 
@@ -1325,7 +1361,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         }
 
         // Saturation avant le filtre
-        const float driveNow = juce::jlimit (0.0f, 1.0f, drive + tgt[8]);
+        const float driveBase = drive + tgt[8];
+        const float driveNow = juce::jlimit (0.0f, 1.0f, driveBase > 0.001f ? driveBase * (0.75f + 0.5f * velocity) : 0.0f);      // la velocite nuance le drive existant (jamais d'etage actif a drive 0)
         if (osF > 1)
         {
             const float d = 1.0f + driveNow * 10.0f;
@@ -1346,7 +1383,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         }
 
         // Filtre : enveloppe (jusqu'à +/- 5 octaves), matrice et vélocité
-        const float octaves = (fltAmount + tgt[10]) * fEnv * 5.0f + tgt[3] * 5.0f + velTerm + fltKey * keyOct;
+        const float octaves = (fltAmount + tgt[10]) * fEnv * 5.0f + tgt[3] * 5.0f + velTerm + fltKey * keyOct + tolCut + drV[2] * 0.2f;
         const float cutoff = juce::jlimit (20.0f, 20000.0f, baseCutoff * std::exp2 (octaves));
         filter.setCutoffFrequency (cutoff);
         if (nlType && (i & 3) == 0)     // à cadence suréchantillonnée osF x sr : set() attend la moitié de cette cadence (il fait 2 sous-pas)
@@ -1504,7 +1541,27 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         const float ampMod = juce::jlimit (0.0f, 2.0f, 1.0f + tgt[9]);
         if (voiceGainSm < 0.0f) voiceGainSm = voiceGain;
         voiceGainSm += 0.003f * (voiceGain - voiceGainSm);
-        const float env = adsr.getNextSample() * ampVel * ampMod * 0.45f * voiceGainSm * keyGainNow;     // +5 dB par rapport à avant : les sons seuls (kicks, hats) étaient trop bas
+        {
+            // finition (fixe) : saturation douce + adoucissement des aigus, pour un son moins brut
+            const float fa = finA;
+            // saturation douce cubique (x - x^3/3) avec antialiasing par primitive (ADAA) : de la chaleur sans repliement
+            auto fin = [&] (int c, float x)
+            {
+                constexpr float g = 0.8f;
+                const float u = x * g, a = std::abs (u);
+                const float Fu = a <= 1.0f ? a * a * (0.5f - a * a * (1.0f / 12.0f)) : 0.6666667f * a - 0.25f;
+                const float du = u - finXp[c];
+                float y;
+                if (std::abs (du) > 1.0e-4f) y = (Fu - finFp[c]) / du;
+                else { const float m = 0.5f * (u + finXp[c]), am = std::abs (m); y = am <= 1.0f ? m - m * m * m * (1.0f / 3.0f) : (m > 0 ? 0.6666667f : -0.6666667f); }
+                finXp[c] = u;  finFp[c] = Fu;
+                return y * (1.0f / g);
+            };
+            l = fin (0, l);  r = fin (1, r);
+            finLp[0] += fa * (l - finLp[0]);  finLp[1] += fa * (r - finLp[1]);
+            l += 0.3f * (finLp[0] - l);  r += 0.3f * (finLp[1] - r);
+        }
+        const float env = shAmp.run (adsr.getNextSample(), envSm) * ampVel * ampMod * tolLvl * (1.0f + 0.06f * drV[3]) * 0.45f * voiceGainSm * keyGainNow;     // +5 dB par rapport à avant : les sons seuls (kicks, hats) étaient trop bas
         l *= env;
         r *= env;
 
@@ -1799,7 +1856,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     addChoice ("phaseMode",  "Phase Mode", StringArray { "ALEATOIRE", "FIXE", "LIBRE" }, 0);
     addFloat  ("oscPhase",   "Phase Depart", unit, 0.0f);
     addChoice ("distType",   "Disto Type", StringArray { "SOFT", "HARD", "FOLD", "CRUSH", "ASYM" }, 0);
-    addFloat  ("distAmt",    "Disto Quantite", NormalisableRange<float> (0.0f, 1.0f), 0.0f);
+    addFloat  ("distAmt",    "Disto Quantite", NormalisableRange<float> (0.0f, 1.0f, 0.0f, 0.65f), 0.0f);
     addFloat  ("distMix",    "Disto Mix", unit, 1.0f);
 
     // Matrice de modulation : 12 routes (source -> cible, quantité)
@@ -1824,13 +1881,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     addChoice ("quality",   "Qualite", StringArray { "QUALITE ECO", "QUALITE NORMAL", "QUALITE HAUTE" }, 1);
 
     // Effets
-    addFloat ("chorusMix",   "Chorus Mix", unit, 0.0f);
+    addFloat ("chorusMix",   "Chorus Mix", NormalisableRange<float> (0.0f, 1.0f, 0.0f, 0.7f), 0.0f);
     addFloat ("chorusRate",  "Chorus Vitesse", NormalisableRange<float> (0.1f, 5.0f, 0.0f, 0.5f), 0.8f);
     addFloat ("chorusDepth", "Chorus Profondeur", unit, 0.4f);
 
     addFloat ("delayTime",     "Delay Temps (ms)", NormalisableRange<float> (20.0f, 1000.0f, 0.0f, 0.5f), 350.0f);
     addFloat ("delayFeedback", "Delay Feedback", NormalisableRange<float> (0.0f, 0.9f), 0.35f);
-    addFloat ("delayMix",      "Delay Mix", unit, 0.0f);
+    addFloat ("delayMix",      "Delay Mix", NormalisableRange<float> (0.0f, 1.0f, 0.0f, 0.7f), 0.0f);
 
     addFloat ("chorusDelay",    "Chorus Delai (ms)", NormalisableRange<float> (1.0f, 30.0f, 0.0f, 0.5f), 7.0f);
     addFloat ("chorusFeedback", "Chorus Feedback", NormalisableRange<float> (-0.95f, 0.95f), 0.0f);
@@ -1849,7 +1906,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     addFloat ("phaserCentre", "Phaser Centre (Hz)", NormalisableRange<float> (100.0f, 6000.0f, 0.0f, 0.4f), 1200.0f);
     addFloat ("reverbSize", "Reverb Taille", unit, 0.5f);
     addFloat ("reverbDamp", "Reverb Amorti", unit, 0.5f);
-    addFloat ("reverbMix",  "Reverb Mix", unit, 0.0f);
+    addFloat ("reverbMix",  "Reverb Mix", NormalisableRange<float> (0.0f, 1.0f, 0.0f, 0.7f), 0.0f);
 
     // Séquenceur
     addBool   ("seqOn", "Sequenceur", false);
@@ -1899,7 +1956,7 @@ MonSyntheProcessor::MonSyntheProcessor()
 
     synth.addSound (new SynthSound());
     for (int i = 0; i < 16; ++i)              // 16 voix de polyphonie (les queues longues des nappes en consomment beaucoup)
-        synth.addVoice (new SynthVoice (apvts, bank, modWheel, hostBpm));
+        synth.addVoice (new SynthVoice (apvts, bank, modWheel, pressure, hostBpm));
 }
 
 void MonSyntheProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -1968,6 +2025,10 @@ void MonSyntheProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         const auto msg = metadata.getMessage();
         if (msg.isController() && msg.getControllerNumber() == 1)
             modWheel = (float) msg.getControllerValue() / 127.0f;
+        else if (msg.isChannelPressure())
+            pressure = (float) msg.getChannelPressureValue() / 127.0f;
+        else if (msg.isAftertouch())
+            pressure = (float) msg.getAfterTouchValue() / 127.0f;
     }
 
     double bpmNow = param ("seqTempo");                       // à défaut d'hôte : le tempo libre
@@ -2209,8 +2270,10 @@ void MonSyntheProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
             for (int i = 0; i < numSamples; ++i)
             {
                 const float inL = xl[i], inR = xr[i];
-                const float dL = delayLine.popSample (0, timeL, true);
-                const float dR = delayLine.popSample (1, timeR, true);
+                dlWob += 0.37 / sr;  if (dlWob >= 1.0) dlWob -= 1.0;
+                const float wob = 0.00022f * (float) sr * (float) std::sin (juce::MathConstants<double>::twoPi * dlWob);
+                const float dL = delayLine.popSample (0, juce::jlimit (4.0f, (float) (sr * 1.28), timeL + wob), true);
+                const float dR = delayLine.popSample (1, juce::jlimit (4.0f, (float) (sr * 1.28), timeR - 0.8f * wob), true);
                 const float fL = fbFilter (0, dL) * feedback;
                 const float fR = fbFilter (1, dR) * feedback;
 
@@ -2918,7 +2981,7 @@ juce::StringArray MonSyntheProcessor::lfoSyncNames()
 juce::StringArray MonSyntheProcessor::modSourceNames()
 {
     return { "---", "LFO", "ENV MOD", "ENV FILTRE", "VELOCITE", "NOTE", "MOLETTE", "ALEA",
-             "LFO 2", "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "ENV PITCH", "LFO 3", "LFO 4", "DESSIN" };
+             "LFO 2", "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "ENV PITCH", "LFO 3", "LFO 4", "DESSIN", "AFTERTOUCH" };
 }
 
 juce::StringArray MonSyntheProcessor::modTargetNames()
@@ -2929,7 +2992,7 @@ juce::StringArray MonSyntheProcessor::modTargetNames()
              "ENV  QTE ENV FILTRE", "ENV  QTE ENV MOD", "ENV  DECAY VOLUME", "ENV  DECAY FILTRE",
              "OSC A  WARP", "OSC B  WARP", "FM/RING  FM", "FM/RING  RING",
              "DISTO  QUANTITE", "BRUIT  NIVEAU", "PITCH  QTE ENV PITCH",
-             "FILTRE 2  CUTOFF", "FILTRE 2  VOYELLE" };
+             "FILTRE 2  CUTOFF", "FILTRE 2  VOYELLE", "LFO  VITESSE", "LFO 2  VITESSE", "OSC A  NIVEAU" };
 }
 
 //==============================================================================

@@ -62,7 +62,10 @@ Il est écrit en C++ avec JUCE par **ANKS Labs**, sans reprendre ni code ni inte
 - **4 LFO** (formes, vitesse libre ou synchro).
 - **LFO dessiné** : tu traces la forme à la souris (32 points), avec formes prédéfinies et synchro.
 - **4 macros**.
-- **Matrice de modulation à 12 routes** : 16 sources (LFO, LFO dessiné, enveloppes, macros, vélocité, note, molette, aléa…) vers 22 cibles.
+- **Matrice de modulation à 12 routes** : 17 sources (LFO, LFO dessiné, enveloppes, macros, vélocité, note, molette, aftertouch, aléa…) vers 25 cibles, dont la vitesse des LFO et le niveau de A.
+
+### Un moteur qui vit
+Le moteur n'a pas de réglage « richesse » : il est vivant d'origine. Chaque voix a de légères tolérances (accord, cutoff, niveau), dérive doucement d'elle-même, et les LFO libres démarrent à une phase différente par voix. Les enveloppes ont une forme naturelle (attaque vive, relâchement exponentiel), la vélocité nuance aussi le timbre, une finition douce adoucit les aigus, et le delay respire légèrement. Tout est dans le code (`Source/PluginProcessor.cpp`) : c'est de l'open source, on peut ouvrir le capot.
 
 ### Effets
 - Chaîne globale : **chorus / flanger → phaser → delay → reverb (réseau de retards à 8 lignes) → EQ 8 bandes** (chorus et phaser refaits, delay en interpolation cubique).

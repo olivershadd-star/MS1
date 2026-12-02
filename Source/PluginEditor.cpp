@@ -3081,7 +3081,8 @@ int MonSyntheEditor::modTargetForParam (const juce::String& id)
     static const std::pair<const char*, int> map[] = {
         { "position", 1 }, { "oscBPos", 2 }, { "cutoff", 3 }, { "resonance", 4 }, { "f2Cutoff", 21 }, { "f2Vowel", 22 }, { "detune", 6 },
         { "oscBLevel", 7 }, { "drive", 8 }, { "modAmount", 11 }, { "warpAmtA", 14 }, { "warpAmtB", 15 },
-        { "fmAmount", 16 }, { "ringAmount", 17 }, { "distAmt", 18 }, { "noiseLevel", 19 }, { "fltEnvAmount", 10 }
+        { "fmAmount", 16 }, { "ringAmount", 17 }, { "distAmt", 18 }, { "noiseLevel", 19 }, { "fltEnvAmount", 10 },
+        { "lfoRate", 23 }, { "lfo2Rate", 24 }, { "oscALevel", 25 }
     };
     for (const auto& m : map)
         if (id == m.first)
@@ -3106,13 +3107,13 @@ void MonSyntheEditor::showModMenu (Knob& knob)
     menu.addSectionHeader ("MODULER  " + targets[target]);
 
     // routes déjà présentes vers cette cible
-    std::array<int, 17> slotOf {};
+    std::array<int, 18> slotOf {};
     slotOf.fill (-1);
     for (int s = 1; s <= SynthVoice::numMixSlots; ++s)
     {
         const juce::String n = "mx" + juce::String (s);
         const int src = (int) paramPlain (n + "Src");
-        if (src > 0 && src < 17 && (int) paramPlain (n + "Dst") == target && std::abs (paramPlain (n + "Amt")) > 0.001f)
+        if (src > 0 && src < 18 && (int) paramPlain (n + "Dst") == target && std::abs (paramPlain (n + "Amt")) > 0.001f)
             slotOf[(size_t) src] = s;
     }
 
@@ -3138,7 +3139,7 @@ void MonSyntheEditor::showModMenu (Knob& knob)
 
         if (result == 1)
         {
-            for (int src = 1; src < 17; ++src)
+            for (int src = 1; src < 18; ++src)
                 if (slotOf[(size_t) src] > 0)
                     clear (slotOf[(size_t) src]);
         }

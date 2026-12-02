@@ -258,7 +258,7 @@ public:
     static constexpr int numMixSlots = 12;
 
     SynthVoice (juce::AudioProcessorValueTreeState& state, const WavetableBank& wavetables,
-                std::atomic<float>& modWheelRef, std::atomic<double>& bpmRef);
+                std::atomic<float>& modWheelRef, std::atomic<float>& pressureRef, std::atomic<double>& bpmRef);
 
     void prepare (double sampleRate, int blockSize);
 
@@ -283,6 +283,7 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
     const WavetableBank& bank;
     std::atomic<float>& modWheel;
+    std::atomic<float>& pressure;
     std::atomic<double>& hostBpm;
     std::array<std::atomic<float>*, numMixSlots * 4> mixParams {};   // source, cible, quantité de chaque route
 
@@ -505,6 +506,13 @@ private:
     float keyOct = 0.0f;                 // (note - 60) / 12
     float keyGainNow = 1.0f;
     double noteSamples = 0.0;
+    float drV[4] {}, drT[4] {};          // derive lente propre a la voix (hauteur, position, cutoff, niveau)
+    int   drCount = 0;
+    float tolPitch = 0.0f, tolCut = 0.0f, tolLvl = 1.0f, envJit = 1.0f;     // tolerances de la voix, tirees a chaque note
+    float finLp[2] {};
+    float finXp[2] {}, finFp[2] {};          // etat ADAA de la finition
+    float rateMul[4] { 1.0f, 1.0f, 1.0f, 1.0f };
+    ms::EnvShape shAmp, shFlt, shMod;
     std::array<float, 4> rndCur {}, rndNext {};
 
     Decim oscDec;
@@ -625,6 +633,8 @@ private:
     float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
 
     std::atomic<float> modWheel { 0.0f };    // molette de modulation (CC1), lue par les voix
+    std::atomic<float> pressure { 0.0f };    // aftertouch (pression de canal ou par note), lu par les voix
+    double dlWob = 0.0;                      // ondulation lente du delay
     std::atomic<double> hostBpm { 120.0 };   // tempo de l'hôte, lu par les voix (LFO synchronisés)
     std::atomic<double> hostPpq { 0.0 };     // position de lecture de l'hôte, en temps
     std::atomic<bool> hostPlaying { false };

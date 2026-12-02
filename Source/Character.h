@@ -251,4 +251,26 @@ inline void unisonPattern (int mode, int u, int n, float& spreadOffset, float& s
         default: spreadOffset = o; break;
     }
 }
+
+// Echelle de la "vie" du moteur (tolerances, derive). 1 en production ; les mesures de repliement la mettent a 0
+// pour que la hauteur reste exacte (la mesure suppose des harmoniques exactes).
+inline float lifeScale = 1.0f;
+
+// Forme naturelle des enveloppes : attaque un peu vive, decroissance/relachement exponentiels, lissage de 2 ms (pas de clic)
+struct EnvShape
+{
+    float prev = 0.0f, out = 0.0f;
+    bool rising = true;
+    void reset() noexcept { prev = out = 0.0f; rising = true; }
+    float run (float e, float a) noexcept
+    {
+        if (e > prev + 1.0e-7f)      rising = true;
+        else if (e < prev - 1.0e-7f) rising = false;
+        prev = e;
+        const float s = std::sqrt (juce::jmax (0.0f, e));
+        const float t = rising ? s * std::sqrt (s) : e * s * std::sqrt (s);          // e^0.75 montant, e^1.75 descendant
+        out += a * (t - out);
+        return out;
+    }
+};
 }
