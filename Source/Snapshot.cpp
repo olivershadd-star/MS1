@@ -27,12 +27,15 @@ int main()
                            { "filtre2.png", find ("Respiration"), 8 },
                            { "envflt.png", find ("Acide Rond"), 27 },
                            { "lfo.png", find ("Wobble Large"), 12 },
-                           { "delay.png", find ("Echo Machine"), 18 },
+                           { "delay.png", find ("Lame Acier"), 18 },
                            { "rack.png", find ("Usine Lointaine"), 22 },
                            { "matrice.png", find ("Reese Propre"), 23 },
                            { "eq.png", find ("Cristal FM"), 20 },
                            { "dessin.png", find ("Lead Dessine"), 14 },
-                           { "master.png", find ("Reese Propre"), 21 } };
+                           { "master.png", find ("Reese Propre"), 21 },
+                           { "fmop.png", find ("Cristal FM"), 28 },
+                           { "modeuni.png", find ("Brume Choeur"), 29 },
+                           { "timbre.png", find ("Lame Acier"), 30 } };
 
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto* ed = dynamic_cast<MonSyntheEditor*> (base.get());
