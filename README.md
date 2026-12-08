@@ -94,3 +94,9 @@ Dans le menu des tables, **MES FICHIERS** te laisse charger un fichier audio (.w
 - Réalisé par **ANKS Labs**, distribué librement et gratuitement.
 - Construit avec [JUCE](https://juce.com).
 - Les 16 tables « AKWF » sont dérivées des *Adventure Kid Waveforms* (licence CC0).
+
+## Attribution / Paternité
+
+**Aniki Shad / ANKS Labs — MS1.** Si vous réutilisez les contributions originales d'ANKS Labs lorsque la licence le permet, merci de citer leur auteur et [le projet source](https://github.com/olivershadd-star/MS1). Respectez les licences et crédits des tiers. Cette mention ne change pas la licence du dépôt.
+
+If you reuse original ANKS Labs contributions where permitted, please credit **Aniki Shad / ANKS Labs** and link to the original project. Preserve third-party notices and applicable licences. This notice does not grant additional rights or change the project's licence.
