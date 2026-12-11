@@ -2,7 +2,7 @@
 
 **Synthétiseur à tables d'onde, gratuit.** Plugin **VST3** pour Ableton Live et **application autonome**, pour Windows 64 bits. Par **ANKS Labs**.
 
-[![Télécharger la dernière version](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-derni%C3%A8re%20version-2ea44f?style=for-the-badge)](../../releases/latest)
+[![Télécharger la dernière version](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-derni%C3%A8re%20version-2ea44f?style=for-the-badge)](../../releases)
 
 [Mode d'emploi](MODE_D_EMPLOI.md) · [Installer](#installer-en-3-étapes) · [Premiers pas](#premiers-pas-en-2-minutes) · [Ce qu'il y a dedans](#ce-quil-y-a-dedans) · [Historique](#historique-des-versions)
 
@@ -19,20 +19,17 @@ MS1 est un synthétiseur à tables d'onde pensé pour l'électro, la techno et l
 
 ## Installer en 3 étapes
 
-Clique sur le bouton vert **Télécharger** en haut de cette page. Dans la liste « Assets » de la dernière version, tu trouves deux fichiers :
+Clique sur **Télécharger** en haut de cette page pour accéder à l’historique des releases. Dans les *Assets* de la dernière version publiée (v1.2.0 au 11 décembre 2026), télécharge **`MS1-v1.2.0-Windows.zip`**. Ce ZIP est l’archive actuellement distribuée ; consulte son `LISEZ-MOI` pour son contenu exact. Les versions antérieures restent accessibles sur cette même page.
 
-| Fichier | À quoi ça sert |
-|---|---|
-| `MS1-Standalone-vX.exe` | **L'application autonome.** Tu la télécharges, tu la lances, rien à installer. Idéal pour essayer sans Ableton. |
-| `MS1-vX-Windows.zip` | Le **plugin VST3** pour Ableton, avec l'application autonome, un LISEZ-MOI et le mode d'emploi. |
+**Download:** Open the Releases page and download the Windows ZIP attached to the newest published version. Check the included README for installation details.
 
 **Application autonome**
-1. Double-clique sur `MS1-Standalone-vX.exe`.
+1. Extrais le ZIP téléchargé et lance l’exécutable autonome fourni, s’il est présent.
 2. Au premier lancement : menu *Options > Audio/MIDI*, choisis ta sortie audio.
 3. Ouvre l'onglet **SEQ** puis clique sur **PLAY** : le séquenceur joue, tu entends le preset. Le clavier à l'écran est déjà affiché.
 
 **Plugin dans Ableton**
-1. Télécharge `MS1-vX-Windows.zip`, clic droit, *Extraire tout*.
+1. Télécharge le ZIP de la dernière release, clic droit, *Extraire tout*.
 2. Copie le dossier `MS1.vst3` dans `C:\Program Files\Common Files\VST3`.
 3. Dans Ableton : *Préférences > Plug-ins > Rescan*. MS1 est dans *Plug-ins > VST3 > ANKS Labs*.
 
