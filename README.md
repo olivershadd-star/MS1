@@ -12,19 +12,22 @@
 
 MS1 est un synthétiseur à tables d'onde pensé pour l'électro, la techno et l'industriel : basses, textures, nappes, sons robotiques ou malsains.
 
-- **Tout tient sur une seule page** : deux oscillateurs, mixeur, filtres, unison, distorsion et effets en haut ; la zone de modulation en bas.
-- **On module en glissant** : tu prends une source (un LFO, une enveloppe, une macro…) et tu la déposes sur un potard. Le potard se met à bouger tout seul.
+- **Tout tient sur une seule page** : oscillateurs et sources du son en haut, la chaîne de filtres et d'égaliseurs au milieu, les modulateurs, les effets et la sortie en bas.
+- **On module en glissant** : tu prends une source (un LFO, une enveloppe, un dessin, une macro…) et tu la déposes sur un potard. Le potard se met à bouger tout seul. Chaque LFO et chaque dessin a aussi sa propre carte avec trois cibles déjà prêtes.
 - **51 presets d'usine** pour démarrer, un séquenceur intégré et un clavier à l'écran.
 - **Gratuit**, sans banque de sons à acheter. Dans Ableton, il apparaît sous *Plug-ins > VST3 > ANKS Labs*.
 
 ## Installer en 3 étapes
 
-Clique sur **Télécharger** en haut de cette page pour accéder à l’historique des releases. Dans les *Assets* de la dernière version publiée (v1.2.0 au 11 décembre 2026), télécharge **`MS1-v1.2.0-Windows.zip`**. Ce ZIP est l’archive actuellement distribuée ; consulte son `LISEZ-MOI` pour son contenu exact. Les versions antérieures restent accessibles sur cette même page.
+Clique sur **Télécharger** en haut de cette page : tu arrives sur la page des versions (*Releases*). Prends la plus récente (celle qui porte le plus grand numéro) et, dans ses *Assets*, télécharge :
 
-**Download:** Open the Releases page and download the Windows ZIP attached to the newest published version. Check the included README for installation details.
+- **`MS1-Standalone-vX.Y.Z.exe`** : l'application autonome. Tu la lances, rien à installer.
+- **`MS1-vX.Y.Z-Windows.zip`** : le plugin VST3 pour Ableton, avec un `LISEZ-MOI` et le mode d'emploi dedans.
+
+(Remplace `X.Y.Z` par le numéro de la version, par exemple `0.5.0`.)
 
 **Application autonome**
-1. Extrais le ZIP téléchargé et lance l’exécutable autonome fourni, s’il est présent.
+1. Lance `MS1-Standalone-vX.Y.Z.exe` (ou, dans le ZIP, `MS1-Standalone.exe`).
 2. Au premier lancement : menu *Options > Audio/MIDI*, choisis ta sortie audio.
 3. Ouvre l'onglet **SEQ** puis clique sur **PLAY** : le séquenceur joue, tu entends le preset. Le clavier à l'écran est déjà affiché.
 
@@ -37,7 +40,7 @@ Clique sur **Télécharger** en haut de cette page pour accéder à l’historiq
 
 1. **Choisis un preset** : clique sur son nom en haut (menu rangé par catégories) ou utilise les flèches `<` `>`.
 2. **Joue une note longue** (clavier MIDI, bouton CLAVIER pour le clavier à l'écran, ou séquenceur) et tourne **POSITION** sur l'oscillateur A : le timbre se déplace dans la table.
-3. **Fais bouger un potard tout seul** : dans la zone MODULATEURS, glisse la pastille **LFO 1** sur **COUPURE**. Le potard reçoit un arc blanc : il est modulé. Clic droit dessus pour régler la quantité ou retirer le branchement.
+3. **Fais bouger un potard tout seul** : dans la zone MODULATEURS, glisse la pastille **LFO 1** sur **COUPURE**. Le potard reçoit un arc blanc : il est modulé. Clic droit dessus pour régler la quantité ou retirer le branchement. (Autre façon : onglet **LFO**, dans la carte du LFO 1, choisis une cible.)
 4. **Pour aller plus loin**, lis le [mode d'emploi](MODE_D_EMPLOI.md) : il suit l'écran de haut en bas et explique les LFO et la modulation pas à pas.
 
 ## Ce qu'il y a dedans
@@ -45,23 +48,31 @@ Clique sur **Télécharger** en haut de cette page pour accéder à l’historiq
 | Zone | Contenu |
 |---|---|
 | **Oscillateurs** | Deux oscillateurs (A et B). Chaque table est une suite de 32 formes d'onde qui se fondent l'une dans l'autre. 41 tables en 11 familles (BASIQUE, SPECTRE, ORGUE, VOCAL, PEIGNE, FM, PLIS, SYNC, DIGITAL, RESO, INDUS), 16 tables dérivées d'AKWF, et 2 emplacements pour **tes propres fichiers**. 9 déformations (WARP). |
-| **Mixeur** | FM (B module A), ring, AM, bruit (5 sortes), sub, chute de hauteur au début de la note. |
-| **Filtres** | Filtre 1 : 12 types (passe-bas, passe-haut, passe-bande, notch, peigne, échelle, diode, versions « sales », cascade). Filtre 2 : passe-bas, passe-haut, passe-bande, notch ou **formants** (voyelles), en série ou en parallèle. |
-| **Unison / voix** | Jusqu'à 7 voix empilées, 8 façons de les répartir (linéaire, octaves, quintes, accords…), mono et glissé. |
-| **Insert / timbre** | 5 distorsions (soft, hard, fold, crush, asym) et un timbre qui évolue pendant la note. |
-| **Modulation** | 18 sources : 4 LFO, une courbe **dessinée à la souris**, 3 enveloppes, 4 macros, vélocité, note, molette, aftertouch, hasard, séquenceur. 12 branchements au total, visibles en liste dans l'onglet **ROUTES**. |
+| **Sources du son** | Deux panneaux à côté des oscillateurs : bruit (5 sortes), sub, corde, résonance ; puis FM (B module A), ring, AM, chute de hauteur au début de la note et phase de départ. |
+| **Soustractif : filtres et égaliseurs** | **Quatre modules que tu peux ranger dans l'ordre que tu veux** (flèches `<` `>`) : FILTRE 1 (15 types), FILTRE 2 (en série ou en parallèle, formants), MODULE 3 et MODULE 4 (égaliseur 3 bandes, coupe-bande, passe-haut et passe-bas 12/24, MS-20, SEM, OTA, notch aigu). Une courbe montre la réponse de toute la chaîne. Chaque module choisit quelle enveloppe le pilote (ENV FILTRE ou ENV MOD). |
+| **Unison / voix / timbre / vie** | Jusqu'à 7 voix empilées, 8 façons de les répartir, mono et glissé, timbre qui évolue pendant la note, et **VIE** : le petit hasard qui rend chaque note un peu différente (de 0 à 200 %). |
+| **Modulation** | 21 pastilles : 4 LFO, **4 dessins**, 3 enveloppes, 4 macros, vélocité, note, molette, aftertouch, hasard, séquenceur. Chaque LFO et chaque dessin a **sa carte** (intensité, montée, dosage, 3 cibles). Plus 12 branchements libres dans l'onglet **ROUTES**. |
 | **Séquenceur** | 8 motifs de 1 à 4 mesures. Par pas : note, vélocité, durée, probabilité, glissé, et une voie de modulation. Enregistrement de ce que tu joues. |
-| **Effets et sortie** | Chorus, delay (synchro au tempo, ping-pong), reverb, phaser. Compresseur, largeur stéréo, égaliseur de sortie, limiteur. |
+| **Effets** | Distorsion par voix (7 types), **rack de 4 emplacements** (21 effets au choix), chorus, delay (synchro au tempo, ping-pong), reverb, phaser. |
+| **Sortie (master)** | Compresseur complet, limiteur (plafond, release), anti-écrêtage doux, largeur stéréo, **égaliseur final à 8 bandes avec courbe** que tu tires à la souris. |
 | **Presets** | 51 presets d'usine : un « Init » vierge et 50 sons en 11 catégories (basses, leads, pads, techno, indus, plucks, arpèges, textures, drones, vocal, FX). |
 | **Confort** | Trois tailles de fenêtre (P, M, G) et trois niveaux de qualité (ECO, NORMAL, HAUTE) pour ménager le processeur. |
 
 ### La modulation en images
 
-**Les quatre LFO** : chacun a sa forme, sa vitesse (libre ou calée sur le tempo) et un petit écran qui montre la courbe avec un point qui la parcourt à la bonne vitesse.
+**Les quatre LFO** : chacun a sa carte avec sa forme, sa vitesse (libre ou calée sur le tempo), une zone de vitesse (x1, x10, x50 pour aller jusqu'aux sons), son intensité, sa montée, un dosage (molette, vélocité ou aftertouch) et **trois cibles** à choisir. Le petit écran montre la courbe, à la vitesse et à la hauteur réglées.
 
 ![Onglet LFO](docs/lfo.png)
 
-**Les 12 branchements d'un coup** : source, cible, quantité. L'onglet ROUTES affiche le compte (« ROUTES 5/12 »).
+**Quatre dessins** : tu dessines toi-même une courbe, jusqu'à quatre fois. Chaque dessin a sa vitesse, son lissage, son nombre de marches, son intensité et ses trois cibles.
+
+![Onglet DESSIN](docs/dessin.png)
+
+**Les enveloppes** : sous chaque enveloppe, une ligne dit ce qu'elle pilote (quel filtre, quel module, quelle route).
+
+![Onglet ENVELOPPES](docs/enveloppes.png)
+
+**Les 12 branchements libres d'un coup** : source, cible, quantité. L'onglet ROUTES affiche le compte (« ROUTES 5/12 »).
 
 ![Onglet ROUTES](docs/routes.png)
 
@@ -77,11 +88,13 @@ Dans le menu des tables, **MES FICHIERS** te laisse charger un fichier audio (.w
 
 - Pour l'instant : **Windows 64 bits** uniquement (VST3 et application autonome). Pas de version Mac ni de format AU.
 - MS1 est la version à **deux oscillateurs**. Sa suite, à trois oscillateurs, s'appelle **MS2**.
+- Les numéros **0.x** veulent dire « en recherche » : MS1 évolue encore et se juge à l'oreille. Un numéro **1.x** viendra quand la version sera déclarée stable.
 
 ## Historique des versions
 
 | Version | Ce qui change |
 |---|---|
+| **0.5.0** | **Gros chantier sur le son et l'écran.** Chaîne de 4 modules filtres/égaliseurs rangeables dans l'ordre voulu, 3 nouveaux filtres (MS-20, SEM, OTA) et 10 types de module ; LFO refaits (cartes avec 3 cibles, dosage, zone de vitesse, montée par LFO) ; 4 dessins au lieu d'un ; enveloppes qui disent ce qu'elles pilotent ; rack de 4 effets (20 effets au choix) et distorsion à 7 types ; master complet (compresseur, limiteur, anti-écrêtage, égaliseur final à 8 bandes) ; réglage **VIE**. Les anciens presets sonnent comme avant. |
 | **0.4.1** | Onglet **DESSIN** (dessine toi-même la courbe d'un LFO) et **MES FICHIERS** (tes propres tables d'onde). |
 | **0.4.0** | Modulation plus claire : onglet **LFO** retravaillé, onglet **ROUTES** (les 12 branchements en liste), mode d'emploi complet. |
 | **0.3.0** | Environ 40 % de processeur en moins pour le même son (jusqu'à la moitié dans les cas lourds), démarrage 4 fois plus rapide. |

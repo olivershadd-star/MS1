@@ -210,7 +210,7 @@ private:
 class DrawLfoView : public juce::Component
 {
 public:
-    explicit DrawLfoView (MonSyntheProcessor& p) : proc (p) {}
+    explicit DrawLfoView (MonSyntheProcessor& p, int index = 0) : proc (p), idx (index) {}      // index : dessin 0..3
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent& e) override { lastIdx = -1; paintAt (e); }
@@ -222,6 +222,7 @@ private:
     void setPoint (int index, float value);
 
     MonSyntheProcessor& proc;
+    int idx = 0;
     int lastIdx = -1;
     float lastVal = 0.0f;
 };

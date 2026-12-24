@@ -732,6 +732,33 @@ void StepSequencerData::fromValueTree (const juce::ValueTree& t)
     load (stored[(size_t) cur.load()]);
 }
 
+std::array<int, 4> chainOrderFromIndex (int index)
+{
+    static const auto table = []
+    {
+        std::array<std::array<int, 4>, 24> t {};
+        std::array<int, 4> a { 0, 1, 2, 3 };
+        for (size_t i = 0; i < 24; ++i)
+        {
+            t[i] = a;
+            std::next_permutation (a.begin(), a.end());
+        }
+        return t;
+    }();
+    return table[(size_t) juce::jlimit (0, 23, index)];
+}
+int chainIndexFromOrder (const std::array<int, 4>& o)
+{
+    for (int i = 0; i < 24; ++i)
+        if (chainOrderFromIndex (i) == o)
+            return i;
+    return 0;
+}
+static juce::StringArray moduleTypeNames()
+{
+    return { "OFF", "EQ 3 BANDES", "COUPE-BANDE", "PASSE-HAUT 12", "PASSE-HAUT 24", "PASSE-BAS 12", "PASSE-BAS 24", "MS-20", "SEM", "OTA", "NOTCH AIGU" };
+}
+
 //==============================================================================
 // Voix
 //==============================================================================
@@ -758,8 +785,13 @@ SynthVoice::SynthVoice (juce::AudioProcessorValueTreeState& state, const Wavetab
         mixParams[(size_t) (s * 4 + 2)] = apvts.getRawParameterValue (n + "Amt");
         mixParams[(size_t) (s * 4 + 3)] = apvts.getRawParameterValue (n + "Crv");
     }
-    for (int i = 0; i < 32; ++i)
-        drawParams[(size_t) i] = apvts.getRawParameterValue ("draw" + juce::String (i + 1));
+    for (int d = 0; d < 4; ++d)
+        for (int i = 0; i < 32; ++i)
+            drawParams[(size_t) d][(size_t) i] = apvts.getRawParameterValue (juce::String (mdids::drawId[d]) + juce::String (i + 1));
+#ifdef MS1_TEST_SEED
+    static int seedCounter = 0;                 // outil de comparaison seulement : tirages reproductibles
+    rng.setSeed (MS1_TEST_SEED + (++seedCounter) * 7919);
+#endif
 }
 
 void SynthVoice::prepare (double sampleRate, int blockSize)
@@ -787,6 +819,8 @@ void SynthVoice::prepare (double sampleRate, int blockSize)
         f->prepare (spec);
         f->setType (juce::dsp::StateVariableTPTFilterType::lowpass);
     }
+    for (auto& m : chainMods)
+        m.reset();
 }
 
 float SynthVoice::nextNoise (NoiseGen& n, int type, float tone)
@@ -906,18 +940,30 @@ void SynthVoice::startNote (int midiNote, float vel, juce::SynthesiserSound*, in
         lfo2Phase = (int) param ("lfo2Sync") == 0 ? (double) rng.nextFloat() : 0.0;
         lfo3Phase = (int) param ("lfo3Sync") == 0 ? (double) rng.nextFloat() : 0.0;
         lfo4Phase = (int) param ("lfo4Sync") == 0 ? (double) rng.nextFloat() : 0.0;
-        // tolerances de la voix : jamais deux voix identiques
-        tolPitch = (rng.nextFloat() * 2.0f - 1.0f) * 0.04f * ms::lifeScale;       // +-4 cents
-        tolCut   = (rng.nextFloat() * 2.0f - 1.0f) * 0.15f * ms::lifeScale;       // +-0,15 octave
-        tolLvl   = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * 0.06f * ms::lifeScale; // +-0,5 dB
-        envJit   = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * 0.03f; // +-3 % sur les durees
-        for (int j = 0; j < 4; ++j) { drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * ms::lifeScale; drV[j] = drT[j] * 0.6f; }
+        // tolerances de la voix : jamais deux voix identiques. VIE (0 a 200 %, 100 % = comportement d'origine) en dose l'ensemble.
+        const float lf = ms::lifeScale * param ("life");
+        const float lfExt = param ("lifeExt");
+        tolPitch = (rng.nextFloat() * 2.0f - 1.0f) * 0.04f * lf;       // +-4 cents
+        tolCut   = (rng.nextFloat() * 2.0f - 1.0f) * 0.15f * lf;       // +-0,15 octave
+        tolLvl   = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * 0.06f * lf; // +-0,5 dB
+        envJit   = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * 0.03f * param ("life"); // +-3 % sur les durees
+        for (int j = 0; j < 4; ++j) { drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * lf; drV[j] = drT[j] * 0.6f; }
+        for (int j = 4; j < 8; ++j) { drT[j] = drV[j] = 0.0f; }
+        tolB = tolCut2 = 0.0f;
+        if (lfExt > 0.001f)         // VIE ETENDUE : filtre 2, oscillateur B, resonance, duree des enveloppes (aucun tirage tant qu'elle est a zero)
+        {
+            tolB    = (rng.nextFloat() * 2.0f - 1.0f) * 0.03f * lf * lfExt;      // +-3 cents
+            tolCut2 = (rng.nextFloat() * 2.0f - 1.0f) * 0.15f * lf * lfExt;      // +-0,15 octave
+            for (int j = 4; j < 8; ++j) { drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * lf * lfExt; drV[j] = drT[j] * 0.6f; }
+        }
+        for (auto& m : chainMods) m.reset();
+        for (auto& o : modIntOff) o = 0.0f;
         drCount = 0;
         finLp[0] = finLp[1] = 0.0f;
         finXp[0] = finXp[1] = finFp[0] = finFp[1] = 0.0f;
         shAmp.reset(); shFlt.reset(); shMod.reset();
         rateMul[0] = rateMul[1] = rateMul[2] = rateMul[3] = 1.0f;
-        drawPhase = 0.0;
+        drawPhases.fill (0.0);
         oscDec.reset();
         driveOs.reset();
         distOs.reset();
@@ -1010,12 +1056,18 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     if (! isVoiceActive())
         return;
 
+    // --- Vie : VIE doses les tolerances et la derive d'origine ; VIE ETENDUE les etend au filtre 2, a l'oscillateur B, a la resonance et aux enveloppes
+    const float lifeNow = ms::lifeScale * param ("life");
+    const float lifeExt = param ("lifeExt");
+    const bool  extOn   = lifeExt > 0.001f;
+    const float ejit    = extOn ? envJit * (1.0f + drV[7] * 0.06f) : envJit;
+
     // --- Enveloppes (les durées de decay peuvent être modulées par la matrice, voir plus bas)
     const float ampA = param ("attack"),    ampD = param ("decay"),    ampS = param ("sustain"),    ampR = fastRel ? 0.005f : param ("release");
     const float fltA = param ("fltAttack"), fltD = param ("fltDecay"), fltS = param ("fltSustain"), fltR = param ("fltRelease");
-    adsr.setParameters   ({ ampA * envJit, ampD * envJit, ampS, ampR * envJit });
-    modEnv.setParameters ({ param ("modAttack") * envJit, param ("modDecay") * envJit, param ("modSustain"), param ("modRelease") * envJit });
-    fltEnv.setParameters ({ fltA * envJit, fltD * envJit, fltS, fltR * envJit });
+    adsr.setParameters   ({ ampA * ejit, ampD * ejit, ampS, ampR * ejit });
+    modEnv.setParameters ({ param ("modAttack") * ejit, param ("modDecay") * ejit, param ("modSustain"), param ("modRelease") * ejit });
+    fltEnv.setParameters ({ fltA * ejit, fltD * ejit, fltS, fltR * ejit });
 
     // --- Qualité : 0 ECO (aucun suréchantillonnage), 1 NORMAL (2x), 2 HAUTE (4x sur les oscillateurs)
     {
@@ -1030,6 +1082,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     const float baseRes    = param ("resonance");
     const float fltAmount  = param ("fltEnvAmount");
     const float drive      = param ("drive");
+    const float fltExtra   = param ("fltExtra");           // MS-20 : passe-haut d'entree ; SEM : forme (passe-bas > coupe-bande > passe-haut)
     const bool  twoPole    = (filterType == 1);
 
     filter.setType (filterType == 2 ? FilterType::highpass
@@ -1051,6 +1104,16 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     const float f2Res    = param ("f2Res");
     const float f2Mix    = param ("f2Mix");
     const float f2Vowel  = param ("f2Vowel");
+    const float f2EnvAmt = param ("f2EnvAmt");             // quantite d'enveloppe (celle choisie par f2EnvSel) sur le filtre 2
+    const int   f2EnvSel = (int) param ("f2EnvSel");       // 0 ENV FILTRE, 1 ENV MOD
+    const float f2Key    = param ("f2Key");
+    auto applyF2Res = [&] (float rr)
+    {
+        const float q = f2Type == 5 ? 2.0f + rr * 2.5f : rr;
+        f2a.setResonance (q);
+        f2b.setResonance (f2Type == 5 ? q : rr);
+        f2c.setResonance (q);
+    };
     {
         using FT = juce::dsp::StateVariableTPTFilterType;
         switch (f2Type)
@@ -1062,11 +1125,30 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
             case 5: f2a.setType (FT::bandpass); f2b.setType (FT::bandpass); f2c.setType (FT::bandpass); break;
             default: break;
         }
-        const float q = f2Type == 5 ? 2.0f + f2Res * 2.5f : f2Res;
-        f2a.setResonance (q);
-        f2b.setResonance (f2Type == 5 ? q : f2Res);
-        f2c.setResonance (q);
+        applyF2Res (f2Res);
     }
+
+    // --- Modules 3 et 4 de la chaine soustractive (EQ, passe-haut/bas, coupe-bande, MS-20, SEM, OTA, notch aigu)
+    int   mType[2];
+    float mMix[2], mFreq[2], mRes[2], mA[2], mB[2], mC[2], mEnvAmt[2], mKey[2];
+    int   mEnvSel[2];
+    for (int k = 0; k < 2; ++k)
+    {
+        mType[k]   = (int) param (mkids::type[k]);
+        mMix[k]    = param (mkids::mix[k]);
+        mFreq[k]   = param (mkids::freq[k]);
+        mRes[k]    = param (mkids::res[k]);
+        mA[k]      = param (mkids::a[k]);
+        mB[k]      = param (mkids::b[k]);
+        mC[k]      = param (mkids::c[k]);
+        mEnvAmt[k] = param (mkids::env[k]);
+        mEnvSel[k] = (int) param (mkids::envSel[k]);
+        mKey[k]    = param (mkids::key[k]);
+    }
+
+    // --- Ordre des 4 modules (0 filtre 1, 1 filtre 2, 2 module 3, 3 module 4) : un seul reglage = numero de permutation (0 = ordre d'origine)
+    const std::array<int, 4> chainOrder = chainOrderFromIndex ((int) param ("chainOrd"));
+    const float resDriftAmt = extOn ? 0.15f : 0.0f;       // derive de la resonance du filtre 1 (VIE ETENDUE seulement)
 
     // --- Vélocité
     const float velAmp    = param ("velAmp");
@@ -1086,14 +1168,30 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     const float distAmt    = param ("distAmt");
     const float distMix    = param ("distMix");
 
-    // --- Matrice de modulation : sources 0..15, cibles 0..20
+    // --- Matrice de modulation (12 routes) + cartes des modulateurs (3 cibles directes par LFO et par dessin)
     struct Slot { int src; int dst; float amt; int crv; };
-    std::array<Slot, numMixSlots> slots {};
+    std::array<Slot, numMixSlots + numModulators * 3> slots {};
     int numSlots = 0;
     bool resonanceModulated = false;
     bool envTimeModulated = false;
     bool pitchModulated = false;
     bool lfoRateRouted = false;
+    bool f2ResModulated = false;
+
+    auto noteRoute = [&] (const Slot& sl)
+    {
+        slots[(size_t) numSlots++] = sl;
+        if (sl.dst == 4)
+            resonanceModulated = true;
+        if (sl.dst == 12 || sl.dst == 13)
+            envTimeModulated = true;
+        if (sl.dst == 20)
+            pitchModulated = true;
+        if (sl.dst == 23 || sl.dst == 24)
+            lfoRateRouted = true;
+        if (sl.dst == 30)
+            f2ResModulated = true;
+    };
 
     for (int s = 0; s < numMixSlots; ++s)
     {
@@ -1103,18 +1201,35 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
                         (int) mixParams[(size_t) (s * 4 + 3)]->load() };
 
         if (sl.src > 0 && sl.dst > 0 && sl.amt != 0.0f)
+            noteRoute (sl);
+    }
+
+    // Cartes : intensite propre (modulable), dosage par molette / velocite / aftertouch, puis les 3 cibles
+    float modIntBase[numModulators], modDoseF[numModulators];
+    for (int m = 0; m < numModulators; ++m)
+    {
+        modIntBase[m] = param (mdids::inten[m]);
+        const int dose = (int) param (mdids::dose[m]);
+        modDoseF[m] = 1.0f;
+        if (dose > 0)
         {
-            slots[(size_t) numSlots++] = sl;
-            if (sl.dst == 4)
-                resonanceModulated = true;
-            if (sl.dst == 12 || sl.dst == 13)
-                envTimeModulated = true;
-            if (sl.dst == 20)
-                pitchModulated = true;
-            if (sl.dst == 23 || sl.dst == 24)
-                lfoRateRouted = true;
+            const float v = dose == 1 ? modWheel.load() : (dose == 2 ? velocity : pressure.load());
+            const float a = param (mdids::doseAmt[m]);
+            modDoseF[m] = (1.0f - a) + a * v;
+        }
+        for (int r = 0; r < 3; ++r)
+        {
+            const int t = (int) param (mdids::tg[m][r]);
+            const float a = param (mdids::am[m][r]);
+            if (t > 0 && a != 0.0f)
+                noteRoute ({ mdids::srcOf[m], t, a, 0 });
         }
     }
+    std::array<bool, 4> drawUsed { true, false, false, false };       // le dessin 1 tourne toujours ; les autres seulement s'ils servent
+    for (int s = 0; s < numSlots; ++s)
+        for (int d = 1; d < 4; ++d)
+            if (slots[(size_t) s].src == mdids::srcOf[4 + d])
+                drawUsed[(size_t) d] = true;
 
     // FM marquée (réglage ou route de matrice) : les oscillateurs passent en 4x même en qualité NORMAL (l'FM a un spectre très large)
     bool fmRouted = false;
@@ -1129,7 +1244,6 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     // --- Modulation de la position de wavetable (LFO + enveloppe)
     position.setTargetValue (param ("position"));
     const float  modAmount = param ("modAmount");
-    const float  lfoDepth  = param ("lfoDepth");
     const int    lfoShape  = (int) param ("lfoShape");
 
     // Vitesse d'un LFO : libre (en Hz) ou synchronisée sur le tempo (durée d'un cycle en temps)
@@ -1143,16 +1257,27 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         return (bpm / 60.0) / beatsPerCycle[idx] / sr;
     };
 
-    const double lfoInc    = lfoIncrement (param ("lfoRate"),  (int) param ("lfoSync"));
+    // plage de vitesse de chaque LFO : x1 (0,05 a 20 Hz), x10 (jusqu'a 200 Hz), x50 (jusqu'a 1000 Hz : vitesse audio, grognement)
+    static const float zoneMul[3] = { 1.0f, 10.0f, 50.0f };
+    const double lfoInc    = lfoIncrement (param ("lfoRate")  * zoneMul[juce::jlimit (0, 2, (int) param (mdids::zone[0]))], (int) param ("lfoSync"));
     const int    lfo2Shape = (int) param ("lfo2Shape");
-    const double lfo2Inc   = lfoIncrement (param ("lfo2Rate"), (int) param ("lfo2Sync"));
+    const double lfo2Inc   = lfoIncrement (param ("lfo2Rate") * zoneMul[juce::jlimit (0, 2, (int) param (mdids::zone[1]))], (int) param ("lfo2Sync"));
     const int    lfo3Shape = (int) param ("lfo3Shape");
-    const double lfo3Inc   = lfoIncrement (param ("lfo3Rate"), (int) param ("lfo3Sync"));
+    const double lfo3Inc   = lfoIncrement (param ("lfo3Rate") * zoneMul[juce::jlimit (0, 2, (int) param (mdids::zone[2]))], (int) param ("lfo3Sync"));
     const int    lfo4Shape = (int) param ("lfo4Shape");
-    const double lfo4Inc   = lfoIncrement (param ("lfo4Rate"), (int) param ("lfo4Sync"));
-    const double drawInc   = lfoIncrement (param ("dwRate"), (int) param ("dwSync"));
-    const int    drawSteps = juce::jlimit (2, 32, (int) std::round (param ("dwSteps")));
-    const float  drawSmooth = param ("dwSmooth");
+    const double lfo4Inc   = lfoIncrement (param ("lfo4Rate") * zoneMul[juce::jlimit (0, 2, (int) param (mdids::zone[3]))], (int) param ("lfo4Sync"));
+    std::array<double, 4> drawInc {};
+    std::array<int, 4> drawSteps {};
+    std::array<float, 4> drawSmooth {};
+    for (int d = 0; d < 4; ++d)
+    {
+        drawInc[(size_t) d]    = lfoIncrement (param (mdids::rate[4 + d]), (int) param (mdids::sync[4 + d]));
+        drawSteps[(size_t) d]  = juce::jlimit (2, 32, (int) std::round (param (mdids::steps[d])));
+        drawSmooth[(size_t) d] = param (mdids::smooth[d]);
+    }
+    const float lfoFadeCommon = param ("lfoFade");      // montee commune (anciens presets) + montee propre a chaque LFO
+    const std::array<float, 4> lfoFadeSec { lfoFadeCommon + param (mdids::fade[0]), lfoFadeCommon + param (mdids::fade[1]),
+                                            lfoFadeCommon + param (mdids::fade[2]), lfoFadeCommon + param (mdids::fade[3]) };
     const std::array<float, 4> macros { param ("macro1"), param ("macro2"), param ("macro3"), param ("macro4") };
 
     // --- Tables
@@ -1226,7 +1351,6 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
     const float tbCoef  = std::exp (-1.0f / (juce::jmax (0.01f, param ("tbDecay")) * (float) sr));
     const float fltKey  = param ("fltKey");
     const float ampKey  = param ("ampKey");
-    const float lfoFade = param ("lfoFade");
 
     // --- Warp, FM, ring
     const int   warpModeA  = (int) param ("warpModeA");
@@ -1260,7 +1384,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         const double note  = currentNote + (double) (bendNorm * bendRange) + (double) modPitch;
         const double freqBase = 440.0 * std::pow (2.0, (note - 69.0) / 12.0);
         const double freq  = freqBase * factorA;
-        const double freqB = freqBase * factorB;
+        const double freqB = extOn ? freqBase * factorB * std::pow (2.0, (double) (tolB + drV[5] * 0.03f) / 12.0) : freqBase * factorB;
 
         baseFreqNow = freqBase;
         keyOct = (float) ((currentNote - 60.0) / 12.0);
@@ -1330,28 +1454,37 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
 
     for (int i = 0; i < numSamples; ++i)
     {
-        // Sources de modulation (les 4 LFO partagent une montée progressive éventuelle)
-        const float fadeG = lfoFade > 0.001f ? (float) juce::jmin (1.0, noteSamples / ((double) lfoFade * sr)) : 1.0f;
+        // Sources de modulation (chaque LFO a sa propre montee progressive, en plus de la montee commune des anciens presets)
+        std::array<float, 4> fadeG;
+        for (int m = 0; m < 4; ++m)
+            fadeG[(size_t) m] = lfoFadeSec[(size_t) m] > 0.001f ? (float) juce::jmin (1.0, noteSamples / ((double) lfoFadeSec[(size_t) m] * sr)) : 1.0f;
         noteSamples += 1.0;
 
-        const float lfo  = lfoAt (0, lfoShape,  lfoPhase,  lfoInc  * rateMul[0]) * fadeG;
-        const float lfo2 = lfoAt (1, lfo2Shape, lfo2Phase, lfo2Inc * rateMul[1]) * fadeG;
-        const float lfo3 = lfoAt (2, lfo3Shape, lfo3Phase, lfo3Inc) * fadeG;
-        const float lfo4 = lfoAt (3, lfo4Shape, lfo4Phase, lfo4Inc) * fadeG;
+        const float lfo  = lfoAt (0, lfoShape,  lfoPhase,  lfoInc  * rateMul[0]) * fadeG[0];
+        const float lfo2 = lfoAt (1, lfo2Shape, lfo2Phase, lfo2Inc * rateMul[1]) * fadeG[1];
+        const float lfo3 = lfoAt (2, lfo3Shape, lfo3Phase, lfo3Inc) * fadeG[2];
+        const float lfo4 = lfoAt (3, lfo4Shape, lfo4Phase, lfo4Inc) * fadeG[3];
 
-        // LFO dessiné : 2 à 32 pas, du escalier (lissage 0) à la rampe continue (lissage 1)
-        float drawVal;
+        // Dessins : 2 a 32 pas, de l'escalier (lissage 0) a la rampe continue (lissage 1) ; 4 dessins independants
+        std::array<float, 4> drawVal { 0.0f, 0.0f, 0.0f, 0.0f };
+        for (int d = 0; d < 4; ++d)
         {
-            const double x = drawPhase * (double) drawSteps;
-            const int i0 = juce::jmin (drawSteps - 1, (int) x);
-            const float fr = (float) (x - (double) i0);
-            const float a = drawParams[(size_t) i0]->load();
-            const float b = drawParams[(size_t) ((i0 + 1) % drawSteps)]->load();
-            const float t = drawSmooth <= 0.001f ? 0.0f : juce::jlimit (0.0f, 1.0f, (fr - (1.0f - drawSmooth)) / drawSmooth);
-            drawVal = a + (b - a) * (t * t * (3.0f - 2.0f * t));
-            drawPhase += drawInc;
-            if (drawPhase >= 1.0)
-                drawPhase -= 1.0;
+            auto& ph = drawPhases[(size_t) d];
+            if (drawUsed[(size_t) d])
+            {
+                const int steps = drawSteps[(size_t) d];
+                const double x = ph * (double) steps;
+                const int i0 = juce::jmin (steps - 1, (int) x);
+                const float fr = (float) (x - (double) i0);
+                const float a = drawParams[(size_t) d][(size_t) i0]->load();
+                const float b = drawParams[(size_t) d][(size_t) ((i0 + 1) % steps)]->load();
+                const float sm = drawSmooth[(size_t) d];
+                const float t = sm <= 0.001f ? 0.0f : juce::jlimit (0.0f, 1.0f, (fr - (1.0f - sm)) / sm);
+                drawVal[(size_t) d] = a + (b - a) * (t * t * (3.0f - 2.0f * t));
+            }
+            ph += drawInc[(size_t) d];
+            if (ph >= 1.0)
+                ph -= 1.0;
         }
 
         const float mEnv = shMod.run (modEnv.getNextSample(), envSm);
@@ -1360,28 +1493,37 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         {
             if (--drCount <= 0)
             {
-                for (int j = 0; j < 4; ++j) drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * ms::lifeScale;
+                for (int j = 0; j < 4; ++j) drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * lifeNow;
+                if (extOn)
+                    for (int j = 4; j < 8; ++j) drT[j] = (rng.nextFloat() * 2.0f - 1.0f) * lifeNow * lifeExt;
                 drCount = (int) (sr * (0.35 + 1.4 * (double) rng.nextFloat()) / 32.0);
             }
             const float a = 1.0f - std::exp (-32.0f / (0.9f * (float) sr));
-            for (int j = 0; j < 4; ++j) drV[j] += a * (drT[j] - drV[j]);
+            for (int j = 0; j < (extOn ? 8 : 4); ++j) drV[j] += a * (drT[j] - drV[j]);
         }
 
         seqModSm += 0.004f * (seqMod.load() - seqModSm);     // lissage ~5 ms : les marches de la voie MOD ne claquent pas
-        std::array<float, 19> src {};
+        std::array<float, numSources> src {};
         src[1] = lfo;  src[2] = mEnv;  src[3] = fEnv;  src[4] = velocity;
         src[5] = keyNorm;  src[6] = wheel;  src[7] = noteRandom;
         src[8] = lfo2;
         src[9] = macros[0];  src[10] = macros[1];  src[11] = macros[2];  src[12] = macros[3];
         src[13] = pitchEnvVal;
-        src[14] = lfo3;  src[15] = lfo4;  src[16] = drawVal;  src[17] = pressure.load();  src[18] = seqModSm;
+        src[14] = lfo3;  src[15] = lfo4;  src[16] = drawVal[0];  src[17] = pressure.load();  src[18] = seqModSm;
+        src[19] = drawVal[1];  src[20] = drawVal[2];  src[21] = drawVal[3];
 
-        std::array<float, 26> tgt {};
+        // intensite propre de chaque modulateur (reglage + modulation de l'echantillon precedent) et dosage : appliquee a la source elle-meme
+        for (int m = 0; m < numModulators; ++m)
+            src[(size_t) mdids::srcOf[m]] *= juce::jlimit (0.0f, 1.0f, modIntBase[m] + modIntOff[m]) * modDoseF[m];
+
+        std::array<float, numTargets> tgt {};
         for (int s = 0; s < numSlots; ++s)
         {
             const auto& sl = slots[(size_t) s];
             tgt[(size_t) sl.dst] += sl.amt * shapeCurve (sl.crv, src[(size_t) sl.src]);
         }
+        for (int m = 0; m < numModulators; ++m)
+            modIntOff[m] = tgt[(size_t) mdids::intTarget[m]];
 
         if (! lfoRateRouted)
             rateMul[0] = rateMul[1] = 1.0f;
@@ -1409,7 +1551,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         noiseEnvVal *= noiseCoef;
 
         // Position dans la wavetable = réglage de base + LFO + enveloppe de modulation + matrice
-        const float posA = position.getNextValue() + lfoDepth * lfo + (modAmount + tgt[11]) * mEnv + tgt[1] + (velocity - 0.5f) * 0.12f + drV[1] * 0.03f;
+        const float posA = position.getNextValue() + (modAmount + tgt[11]) * mEnv + tgt[1] + (velocity - 0.5f) * 0.12f + drV[1] * 0.03f;
         const float posBNow = posB + tgt[2];
         const float levelBNow = juce::jlimit (0.0f, 1.0f, levelB + tgt[7]);
         const float levelANow = juce::jlimit (0.0f, 1.0f, levelA + tgt[25]);
@@ -1605,9 +1747,11 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
             r += driveNow * (std::tanh (r * d) * inv - r);
         }
 
-        // Filtre : enveloppe (jusqu'à +/- 5 octaves), matrice et vélocité.
+        // Filtre 1 : enveloppe (jusqu'à +/- 5 octaves), matrice et vélocité.
         // Les coefficients sont recalculés tous les 4 échantillons (11 kHz : inaudible comme marche) car tan() et exp2() par échantillon coûtaient cher ;
         // le peigne a besoin de sa fréquence à chaque échantillon.
+        const float resDrift = extOn ? drV[6] * resDriftAmt : 0.0f;
+        const float f1Extra = juce::jlimit (0.0f, 1.0f, fltExtra + tgt[39]);
         if (comb || (i & 1) == 0)
         {
             const float octaves = (fltAmount + tgt[10]) * fEnv * 5.0f + tgt[3] * 5.0f + velTerm + fltKey * keyOct + tolCut + drV[2] * 0.2f;
@@ -1615,12 +1759,12 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
             if (! nlType && ! comb)
                 filter.setCutoffFrequency (cutoffHeld);
             if (nlType && (i & 3) == 0)   // à cadence suréchantillonnée osF x sr : set() attend la moitié de cette cadence (il fait 2 sous-pas)
-                nlf.set (filterType - 6, osF > 1 ? sr * (double) osF * 0.5 : sr, cutoffHeld, juce::jlimit (0.5f, 10.0f, baseRes + (resonanceModulated ? tgt[4] * 4.0f : 0.0f)), driveNow);
+                nlf.set (filterType - 6, osF > 1 ? sr * (double) osF * 0.5 : sr, cutoffHeld, juce::jlimit (0.5f, 10.0f, baseRes + resDrift + (resonanceModulated ? tgt[4] * 4.0f : 0.0f)), driveNow, f1Extra);
             if (twoPole || notch)
                 filter2.setCutoffFrequency (cutoffHeld);
-            if (resonanceModulated)
+            if (resonanceModulated || extOn)
             {
-                const float resNow = juce::jlimit (0.5f, 10.0f, baseRes + tgt[4] * 4.0f);
+                const float resNow = juce::jlimit (0.5f, 10.0f, baseRes + resDrift + tgt[4] * 4.0f);
                 if (! nlType && ! comb)
                     filter.setResonance (resNow);
                 if (notch)
@@ -1629,69 +1773,115 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         }
         const float cutoff = cutoffHeld;
 
-        const float preL = l, preR = r;       // signal avant le filtre 1 (entrée du filtre 2 en mode parallèle)
-
-        if (comb)
+        // Modules 3 et 4 : coefficients mis a jour tous les 4 echantillons
+        if ((i & 3) == 0)
         {
-            // y[n] = x[n] + g * y[n - d], d = periode du cutoff (interpolation lineaire)
-            const float resNow = juce::jlimit (0.5f, 10.0f, baseRes + (resonanceModulated ? tgt[4] * 4.0f : 0.0f));
-            const float fb = juce::jlimit (0.0f, 0.93f, 0.25f + (resNow - 0.5f) * 0.07f);
-            const float d = juce::jlimit (2.0f, 4090.0f, (float) sr / juce::jmax (40.0f, cutoff));
-            const int di = (int) d;
-            const float fr = d - (float) di;
-            const float outGain = 1.0f - 0.5f * fb;
-            float* in[2] = { &l, &r };
-            for (int ch = 0; ch < 2; ++ch)
+            for (int k = 0; k < 2; ++k)
             {
-                auto& buf = combBuf[(size_t) ch];
-                const int p1 = (combPos - di + 4096) & 4095;
-                const int p2 = (combPos - di - 1 + 4096) & 4095;
-                const float delayed = buf[(size_t) p1] * (1.0f - fr) + buf[(size_t) p2] * fr;
-                const float y = *in[ch] + fb * delayed;
-                buf[(size_t) combPos] = y;
-                *in[ch] = y * outGain;
+                if (mType[k] == 0)
+                    continue;
+                auto& cm = chainMods[(size_t) k];
+                const float envV = mEnvSel[k] == 0 ? fEnv : mEnv;
+                const float fc = juce::jlimit (20.0f, 20000.0f, mFreq[k] * std::exp2 (tgt[(size_t) (26 + 2 * k)] * 5.0f + mEnvAmt[k] * envV * 5.0f + mKey[k] * keyOct));
+                const float rs = juce::jlimit (0.5f, 10.0f, mRes[k] + tgt[(size_t) (27 + 2 * k)] * 4.0f);
+                const float fa = juce::jlimit (0.0f, 1.0f, mA[k] + tgt[(size_t) (40 + k)]);
+                const double fsr = sr;
+                switch (mType[k])
+                {
+                    case 1:     // EQ 3 bandes : grave / milieu (a la frequence) / aigu, +-15 dB
+                    {
+                        const double gl = (juce::jlimit (0.0f, 1.0f, fa) - 0.5) * 30.0;
+                        const double gm = (mB[k] - 0.5) * 30.0;
+                        const double gh = (mC[k] - 0.5) * 30.0;
+                        cm.bq[0].lowShelf  (fsr, juce::jmax (40.0f, fc * 0.25f), gl);
+                        cm.bq[1].peak      (fsr, fc, 0.4 + rs * 0.6, gm);
+                        cm.bq[2].highShelf (fsr, juce::jmin (18000.0f, fc * 4.0f), gh);
+                        break;
+                    }
+                    case 2: cm.bq[0].notch (fsr, fc, 0.5 + rs * 0.5); break;
+                    case 3: cm.bq[0].highpass (fsr, fc, 0.707 + (rs - 0.5) * 0.35); break;
+                    case 4: cm.bq[0].highpass (fsr, fc, 0.5412); cm.bq[1].highpass (fsr, fc, 1.3066 + (rs - 0.5) * 0.35); break;
+                    case 5: cm.bq[0].lowpass  (fsr, fc, 0.707 + (rs - 0.5) * 0.35); break;
+                    case 6: cm.bq[0].lowpass  (fsr, fc, 0.5412); cm.bq[1].lowpass  (fsr, fc, 1.3066 + (rs - 0.5) * 0.35); break;
+                    case 7: case 8: case 9:
+                        cm.nlf.set (mType[k] - 1, fsr, fc, rs, juce::jlimit (0.0f, 1.0f, (mB[k] - 0.5f) * 2.0f), fa);
+                        break;
+                    case 10: cm.bq[0].notch (fsr, fc, juce::jmin (20.0, 2.0 + rs * 2.0)); break;
+                    default: break;
+                }
             }
-            combPos = (combPos + 1) & 4095;
         }
-        else if (nlType)
+        if (f2ResModulated && (i & 7) == 0)
+            applyF2Res (juce::jlimit (0.5f, 10.0f, f2Res + tgt[30] * 4.0f));
+
+        // Filtre 1 : place ou il est dans la chaine (peigne, filtres a caractere, notch, filtres simples ; LP 24 = deux poles)
+        auto runF1 = [&] (float& l, float& r)
         {
-            if (osF > 1)             // vrai suréchantillonnage : l'état du filtre tourne à 2x ou 4x, l'écrêtage interne se replie beaucoup moins
+            if (comb)
             {
-                float wl, wr, d0l, d0r;
-                auto sh = [&] (float x, int ch) { return nlf.sub (ch, x); };
-                if (osF >= 4) nlOs4.runCh (l, r, sh, wl, wr, d0l, d0r);
-                else          nlOs.runCh  (l, r, sh, wl, wr, d0l, d0r);
-                l = wl;  r = wr;
+                // y[n] = x[n] + g * y[n - d], d = periode du cutoff (interpolation lineaire)
+                const float resNow = juce::jlimit (0.5f, 10.0f, baseRes + resDrift + (resonanceModulated ? tgt[4] * 4.0f : 0.0f));
+                const float fb = juce::jlimit (0.0f, 0.93f, 0.25f + (resNow - 0.5f) * 0.07f);
+                const float d = juce::jlimit (2.0f, 4090.0f, (float) sr / juce::jmax (40.0f, cutoff));
+                const int di = (int) d;
+                const float fr = d - (float) di;
+                const float outGain = 1.0f - 0.5f * fb;
+                float* in[2] = { &l, &r };
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    auto& buf = combBuf[(size_t) ch];
+                    const int p1 = (combPos - di + 4096) & 4095;
+                    const int p2 = (combPos - di - 1 + 4096) & 4095;
+                    const float delayed = buf[(size_t) p1] * (1.0f - fr) + buf[(size_t) p2] * fr;
+                    const float y = *in[ch] + fb * delayed;
+                    buf[(size_t) combPos] = y;
+                    *in[ch] = y * outGain;
+                }
+                combPos = (combPos + 1) & 4095;
+            }
+            else if (nlType)
+            {
+                if (osF > 1)             // vrai suréchantillonnage : l'état du filtre tourne à 2x ou 4x, l'écrêtage interne se replie beaucoup moins
+                {
+                    float wl, wr, d0l, d0r;
+                    auto sh = [&] (float x, int ch) { return nlf.sub (ch, x); };
+                    if (osF >= 4) nlOs4.runCh (l, r, sh, wl, wr, d0l, d0r);
+                    else          nlOs.runCh  (l, r, sh, wl, wr, d0l, d0r);
+                    l = wl;  r = wr;
+                }
+                else
+                {
+                    l = nlf.process (0, l);
+                    r = nlf.process (1, r);
+                }
+            }
+            else if (notch)
+            {
+                const float l0 = l, r0 = r;
+                l = filter.processSample (0, l0) + filter2.processSample (0, l0);
+                r = filter.processSample (1, r0) + filter2.processSample (1, r0);
             }
             else
             {
-                l = nlf.process (0, l);
-                r = nlf.process (1, r);
+                l = filter.processSample (0, l);
+                r = filter.processSample (1, r);
             }
-        }
-        else if (notch)
-        {
-            const float l0 = l, r0 = r;
-            l = filter.processSample (0, l0) + filter2.processSample (0, l0);
-            r = filter.processSample (1, r0) + filter2.processSample (1, r0);
-        }
-        else
-        {
-            l = filter.processSample (0, l);
-            r = filter.processSample (1, r);
-        }
 
-        if (twoPole)
-        {
-            l = filter2.processSample (0, l);
-            r = filter2.processSample (1, r);
-        }
+            if (twoPole)
+            {
+                l = filter2.processSample (0, l);
+                r = filter2.processSample (1, r);
+            }
+        };
 
-        // Filtre 2
-        if (f2Type > 0 && f2Mix > 0.001f)
+        // Filtre 2 : en serie, ou en parallele de ce qui le precede (il prend alors l'entree du module d'avant)
+        auto runF2 = [&] (float& l, float& r, float parL, float parR)
         {
-            const float c2 = juce::jlimit (20.0f, 20000.0f, f2Cut * std::exp2 (tgt[21] * 5.0f));
-            float inL = f2Par ? preL : l, inR = f2Par ? preR : r;
+            if (f2Type <= 0 || f2Mix <= 0.001f)
+                return;
+            const float e2 = f2EnvSel == 0 ? fEnv : mEnv;
+            const float c2 = juce::jlimit (20.0f, 20000.0f, f2Cut * std::exp2 (tgt[21] * 5.0f + f2EnvAmt * e2 * 5.0f + f2Key * keyOct + tolCut2 + drV[4] * 0.2f));
+            const float inL = f2Par ? parL : l, inR = f2Par ? parR : r;
             float oL, oR;
 
             if (f2Type == 5)
@@ -1728,6 +1918,54 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
 
             l += f2Mix * (oL - l);
             r += f2Mix * (oR - r);
+        };
+
+        // Modules 3 et 4
+        auto runMod = [&] (int k, float& l, float& r)
+        {
+            const int t = mType[k];
+            if (t == 0 || mMix[k] <= 0.001f)
+                return;
+            auto& cm = chainMods[(size_t) k];
+            float wl = l, wr = r;
+            switch (t)
+            {
+                case 1:
+                    wl = cm.bq[2].process (0, cm.bq[1].process (0, cm.bq[0].process (0, l)));
+                    wr = cm.bq[2].process (1, cm.bq[1].process (1, cm.bq[0].process (1, r)));
+                    break;
+                case 4: case 6:
+                    wl = cm.bq[1].process (0, cm.bq[0].process (0, l));
+                    wr = cm.bq[1].process (1, cm.bq[0].process (1, r));
+                    break;
+                case 2: case 3: case 5: case 10:
+                    wl = cm.bq[0].process (0, l);
+                    wr = cm.bq[0].process (1, r);
+                    break;
+                case 7: case 8: case 9:
+                    wl = cm.nlf.process (0, l);
+                    wr = cm.nlf.process (1, r);
+                    break;
+                default: break;
+            }
+            l += mMix[k] * (wl - l);
+            r += mMix[k] * (wr - r);
+        };
+
+        {
+            float prevInL = l, prevInR = r;       // entree du module precedent (pour le mode parallele du filtre 2)
+            for (int pos = 0; pos < 4; ++pos)
+            {
+                const float inL = l, inR = r;
+                switch (chainOrder[(size_t) pos])
+                {
+                    case 0:  runF1 (l, r); break;
+                    case 1:  runF2 (l, r, prevInL, prevInR); break;
+                    case 2:  runMod (0, l, r); break;
+                    default: runMod (1, l, r); break;
+                }
+                prevInL = inL;  prevInR = inR;
+            }
         }
 
         // Distorsion (après le filtre)
@@ -1735,7 +1973,13 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& buffer, int startSam
         if (osF > 1 && distType != 3)
         {
             float wl, wr, d0l, d0r;
-            if (distType == 2)          // repli d'onde : spectre infini, on suréchantillonne 4 fois
+            if (distType >= 5)          // formes sans primitive simple : suréchantillonnage seul (4x pour DOUX>DUR dont le coude est franc)
+            {
+                auto fn = [&] (float x) { return distShape (distType, dAmt, x); };
+                if (distType == 6) distOs4.run (l, r, dAmt > 0.001f, fn, wl, wr, d0l, d0r);
+                else               distOs.run  (l, r, dAmt > 0.001f, fn, wl, wr, d0l, d0r);
+            }
+            else if (distType == 2)          // repli d'onde : spectre infini, on suréchantillonne 4 fois
                 distOs4.runAdaa (l, r, dAmt > 0.001f, [&] (float x) { return distShape (distType, dAmt, x); },
                                  [&] (float x) { return distAntiderivative (distType, dAmt, x); }, wl, wr, d0l, d0r);
             else
@@ -1989,7 +2233,75 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     addFloat ("spread", "Stereo", unit, 0.6f);
 
     // Filtre
-    addChoice ("filterType", "Filtre Type", StringArray { "LP 12", "LP 24", "HP", "BP", "NOTCH", "COMB", "ECHELLE", "DIODE", "SALE LP", "SALE BP", "SALE HP", "CASCADE" }, 0);
+    addChoice ("filterType", "Filtre Type", StringArray { "LP 12", "LP 24", "HP", "BP", "NOTCH", "COMB", "ECHELLE", "DIODE", "SALE LP", "SALE BP", "SALE HP", "CASCADE", "MS-20", "SEM", "OTA" }, 0);
+    addFloat  ("fltExtra", "Filtre Forme", NormalisableRange<float> (0.0f, 1.0f), 0.5f);     // MS-20 : passe-haut d'entree ; SEM : forme (passe-bas > coupe-bande > passe-haut)
+
+    // Chaine soustractive : l'ordre des 4 modules (0 = filtre 1, 1 = filtre 2, 2 = module 3, 3 = module 4)
+    addInt ("chainOrd", "Chaine Ordre", 0, 23, 0);
+    {
+        const NormalisableRange<float> fcut (20.0f, 20000.0f, 0.0f, 0.3f);
+        const NormalisableRange<float> fres (0.5f, 10.0f, 0.0f, 0.5f);
+        for (int k = 0; k < 2; ++k)
+        {
+            const String n = "Module " + String (k + 3) + " ";
+            addChoice (mkids::type[k], (n + "Type").toRawUTF8(), moduleTypeNames(), 0);
+            addFloat  (mkids::mix[k],  (n + "Mix").toRawUTF8(), unit, 1.0f);
+            addFloat  (mkids::freq[k], (n + "Frequence").toRawUTF8(), fcut, k == 0 ? 1000.0f : 6000.0f);
+            addFloat  (mkids::res[k],  (n + "Reso").toRawUTF8(), fres, 0.7f);
+            addFloat  (mkids::a[k],    (n + "A").toRawUTF8(), unit, 0.5f);
+            addFloat  (mkids::b[k],    (n + "B").toRawUTF8(), unit, 0.5f);
+            addFloat  (mkids::c[k],    (n + "C").toRawUTF8(), unit, 0.5f);
+            addFloat  (mkids::env[k],  (n + "Env Quantite").toRawUTF8(), NormalisableRange<float> (-1.0f, 1.0f), 0.0f);
+            addChoice (mkids::envSel[k], (n + "Env Choix").toRawUTF8(), StringArray { "ENV FILTRE", "ENV MOD" }, 0);
+            addFloat  (mkids::key[k],  (n + "Suit le clavier").toRawUTF8(), unit, 0.0f);
+        }
+    }
+    addFloat  ("f2EnvAmt", "Filtre 2 Env Quantite", NormalisableRange<float> (-1.0f, 1.0f), 0.0f);
+    addChoice ("f2EnvSel", "Filtre 2 Env Choix", StringArray { "ENV FILTRE", "ENV MOD" }, 0);
+    addFloat  ("f2Key",    "Filtre 2 Suit le clavier", unit, 0.0f);
+
+    // Dessins 2 a 4 (le dessin 1 est celui d'avant)
+    for (int d = 1; d < 4; ++d)
+    {
+        const String nm = "Dessin " + String (d + 1) + " ";
+        addFloat  (mdids::rate[4 + d], (nm + "Vitesse (Hz)").toRawUTF8(), NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.4f), d == 1 ? 0.5f : (d == 2 ? 2.0f : 0.25f));
+        addChoice (mdids::sync[4 + d], (nm + "Sync").toRawUTF8(), lfoSyncNames(), 0);
+        addFloat  (mdids::smooth[d],   (nm + "Lissage").toRawUTF8(), NormalisableRange<float> (0.0f, 1.0f), d == 1 ? 1.0f : 0.0f);
+        addFloat  (mdids::steps[d],    (nm + "Pas").toRawUTF8(), NormalisableRange<float> (2.0f, 32.0f, 1.0f), d == 1 ? 32.0f : (d == 2 ? 8.0f : 16.0f));
+        for (int i = 1; i <= 32; ++i)
+        {
+            float v;
+            if (d == 1)      v = std::sin (6.2831853f * (float) (i - 1) / 32.0f);                  // dessin 2 : une vague
+            else if (d == 2) v = (i % 4 == 1) ? 1.0f : ((i % 4 == 3) ? -0.5f : 0.0f);               // dessin 3 : motif en escalier
+            else             v = (i & 1) ? 1.0f : -1.0f;                                             // dessin 4 : alternance
+            addFloat ((String (mdids::drawId[d]) + String (i)).toRawUTF8(), (nm + String (i)).toRawUTF8(), NormalisableRange<float> (-1.0f, 1.0f), v);
+        }
+    }
+
+    // Cartes des modulateurs : LFO 1 a 4 (0 a 3) et DESSIN 1 a 4 (4 a 7)
+    for (int m = 0; m < 8; ++m)
+    {
+        const String nm = String (m < 4 ? "LFO " : "Dessin ") + String (m % 4 + 1) + " ";
+        addFloat  (mdids::inten[m],   (nm + "Intensite").toRawUTF8(), unit, 1.0f);
+        addChoice (mdids::dose[m],    (nm + "Dosage").toRawUTF8(), StringArray { "SANS DOSAGE", "DOSE : MOLETTE", "DOSE : VELOCITE", "DOSE : AFTERTOUCH" }, 0);
+        addFloat  (mdids::doseAmt[m], (nm + "Dosage Quantite").toRawUTF8(), unit, 1.0f);
+        if (m < 4)
+        {
+            addFloat  (mdids::fade[m], (nm + "Montee (s)").toRawUTF8(), NormalisableRange<float> (0.0f, 6.0f, 0.0f, 0.5f), 0.0f);
+            addChoice (mdids::zone[m], (nm + "Zone de vitesse").toRawUTF8(), StringArray { "VIT x1", "VIT x10", "VIT x50" }, 0);
+        }
+        for (int r = 0; r < 3; ++r)
+        {
+            addChoice (mdids::tg[m][r], (nm + "Cible " + String (r + 1)).toRawUTF8(), modTargetNames(), (m == 0 && r == 0) ? 1 : 0);
+            if (! (m == 0 && r == 0))            // la quantite de la 1re cible du LFO 1 est l'ancien reglage « lfoDepth » (plus bas)
+                addFloat (mdids::am[m][r], (nm + "Quantite " + String (r + 1)).toRawUTF8(), NormalisableRange<float> (-1.0f, 1.0f), 0.0f);
+        }
+    }
+
+    // Vie : 100 % = comportement d'origine ; VIE ETENDUE ajoute filtre 2, oscillateur B, resonance et duree des enveloppes
+    addFloat ("life",    "Vie", NormalisableRange<float> (0.0f, 2.0f), 1.0f);
+    addFloat ("lifeExt", "Vie etendue", unit, 0.0f);
+
     // LFO dessiné
     addFloat  ("dwRate",   "Dessin Vitesse (Hz)", NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.4f), 1.0f);
     addChoice ("dwSync",   "Dessin Sync", lfoSyncNames(), 0);
@@ -2023,7 +2335,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     // LFO -> position de la wavetable
     addChoice ("lfoShape", "LFO Forme", lfoShapeNames(), 0);
     addFloat  ("lfoRate",  "LFO Vitesse (Hz)", NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.4f), 1.0f);
-    addFloat  ("lfoDepth", "LFO Intensite", unit, 0.2f);
+    addFloat  ("lfoDepth", "LFO 1 Quantite 1", NormalisableRange<float> (-1.0f, 1.0f), 0.2f);
     addChoice ("lfoSync",  "LFO Sync", lfoSyncNames(), 0);
 
     // LFO 2 (utilisable uniquement via la matrice) et macros
@@ -2090,6 +2402,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     addFloat ("compMakeup",  "Comp Makeup (dB)", NormalisableRange<float> (0.0f, 24.0f), 0.0f);
     addFloat ("compMix",     "Comp Mix", unit, 1.0f);
     addFloat ("limCeil",     "Limiteur Plafond (dB)", NormalisableRange<float> (-12.0f, 0.0f), -1.0f);
+    addFloat ("limRel",      "Limiteur Release (ms)", NormalisableRange<float> (10.0f, 500.0f, 0.0f, 0.5f), 60.0f);
+    addFloat ("clipAmt",     "Anti-ecretage", unit, 0.0f);
     addFloat ("width",       "Largeur stereo", NormalisableRange<float> (0.0f, 2.0f), 1.0f);
 
     // Vélocité
@@ -2105,7 +2419,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonSyntheProcessor::createLa
     addFloat  ("pitchEnvDecay", "Pitch Env Decay", NormalisableRange<float> (0.003f, 2.0f, 0.0f, 0.4f), 0.08f);
     addChoice ("phaseMode",  "Phase Mode", StringArray { "ALEATOIRE", "FIXE", "LIBRE" }, 0);
     addFloat  ("oscPhase",   "Phase Depart", unit, 0.0f);
-    addChoice ("distType",   "Disto Type", StringArray { "SOFT", "HARD", "FOLD", "CRUSH", "ASYM" }, 0);
+    addChoice ("distType",   "Disto Type", StringArray { "SOFT", "HARD", "FOLD", "CRUSH", "ASYM", "CHEBYSHEV", "DOUX>DUR" }, 0);
     addFloat  ("distAmt",    "Disto Quantite", NormalisableRange<float> (0.0f, 1.0f, 0.0f, 0.65f), 0.0f);
     addFloat  ("distMix",    "Disto Mix", unit, 1.0f);
 
@@ -2726,7 +3040,25 @@ void MonSyntheProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
     // Dès que le moindre signal revient, il travaille de nouveau sur le bloc même, avec son état au repos.
     if (numCh == 2)
     {
+        // Anti-ecretage doux (coupe les pointes avant le limiteur ; 0 = inactif)
+        const float clipAmt = param ("clipAmt");
+        if (clipAmt > 0.001f)
+        {
+            constexpr float c = 0.95f;
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto* d = buffer.getWritePointer (ch);
+                for (int i = 0; i < numSamples; ++i)
+                    d[i] += clipAmt * (c * std::tanh (d[i] / c) - d[i]);
+            }
+        }
         limiter.setThreshold (param ("limCeil"));
+        const float limRel = param ("limRel");
+        if (limRel != lastLimRel)
+        {
+            limiter.setRelease (limRel);
+            lastLimRel = limRel;
+        }
         const float peak = juce::jmax (buffer.getMagnitude (0, 0, numSamples), buffer.getMagnitude (1, 0, numSamples));
         if (peak < 1.0e-6f)
             limQuietSamples = juce::jmin (limQuietSamples + numSamples, 1 << 24);
@@ -2893,6 +3225,19 @@ juce::ValueTree MonSyntheProcessor::makeState()
     return state;
 }
 
+// La « montee » commune des anciens presets devient la montee propre de chaque LFO (meme son : le moteur additionne les deux)
+void MonSyntheProcessor::migrateLegacyParams()
+{
+    const float common = param ("lfoFade");
+    if (common <= 0.0005f)
+        return;
+    for (int m = 0; m < 4; ++m)
+        if (auto* q = apvts.getParameter (mdids::fade[m]))
+            q->setValueNotifyingHost (q->convertTo0to1 (juce::jlimit (0.0f, 6.0f, param (mdids::fade[m]) + common)));
+    if (auto* q = apvts.getParameter ("lfoFade"))
+        q->setValueNotifyingHost (0.0f);
+}
+
 void MonSyntheProcessor::applyState (const juce::ValueTree& tree)
 {
     if (! tree.hasType (apvts.state.getType()))
@@ -2912,6 +3257,23 @@ void MonSyntheProcessor::applyState (const juce::ValueTree& tree)
     for (int slot = 0; slot < WavetableBank::numUserTables; ++slot)
         paths[slot] = copy.getProperty ("userTable" + juce::String (slot + 1)).toString();
 
+    // Un etat plus ancien ne connait pas les reglages ajoutes depuis : sans cette remise a zero, ils garderaient la valeur du patch precedent
+    // (l'ordre de la chaine, les cartes des LFO...) et le son ne serait pas celui du preset.
+    {
+        juce::StringArray present;
+        for (auto child : copy)
+            if (child.hasType ("PARAM"))
+                present.add (child["id"].toString());
+        if (present.size() > 0)
+            for (auto* rp : getParameters())
+                if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (rp))
+                {
+                    const auto id = ranged->paramID;
+                    if (! present.contains (id) && ! id.startsWith ("seq") && id != "master" && id != "quality")
+                        ranged->setValueNotifyingHost (ranged->getDefaultValue());
+                }
+    }
+
     apvts.replaceState (copy);
 
     for (int slot = 0; slot < WavetableBank::numUserTables; ++slot)
@@ -2922,6 +3284,7 @@ void MonSyntheProcessor::applyState (const juce::ValueTree& tree)
             loadUserWavetable (slot, juce::File (paths[slot]), error);     // si le fichier a disparu, on garde l'état actuel
         }
     }
+    migrateLegacyParams();
 }
 
 bool MonSyntheProcessor::loadUserWavetable (int slot, const juce::File& file, juce::String& error)
@@ -3275,8 +3638,9 @@ juce::StringArray MonSyntheProcessor::lfoSyncNames()
 
 juce::StringArray MonSyntheProcessor::modSourceNames()
 {
-    return { "---", "LFO", "ENV MOD", "ENV FILTRE", "VELOCITE", "NOTE", "MOLETTE", "ALEA",
-             "LFO 2", "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "ENV PITCH", "LFO 3", "LFO 4", "DESSIN", "AFTERTOUCH", "SEQ" };
+    return { "---", "LFO 1", "ENV MOD", "ENV FILTRE", "VELOCITE", "NOTE", "MOLETTE", "ALEA",
+             "LFO 2", "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "ENV PITCH", "LFO 3", "LFO 4", "DESSIN 1", "AFTERTOUCH", "SEQ",
+             "DESSIN 2", "DESSIN 3", "DESSIN 4" };
 }
 
 juce::StringArray MonSyntheProcessor::modTargetNames()
@@ -3287,7 +3651,12 @@ juce::StringArray MonSyntheProcessor::modTargetNames()
              "ENV  QTE ENV FILTRE", "ENV  QTE ENV MOD", "ENV  DECAY VOLUME", "ENV  DECAY FILTRE",
              "OSC A  WARP", "OSC B  WARP", "FM/RING  FM", "FM/RING  RING",
              "DISTO  QUANTITE", "BRUIT  NIVEAU", "PITCH  QTE ENV PITCH",
-             "FILTRE 2  CUTOFF", "FILTRE 2  VOYELLE", "LFO  VITESSE", "LFO 2  VITESSE", "OSC A  NIVEAU" };
+             "FILTRE 2  CUTOFF", "FILTRE 2  VOYELLE", "LFO  VITESSE", "LFO 2  VITESSE", "OSC A  NIVEAU",
+             // ajouts de la 0.5.0 (les numeros d'avant ne changent pas)
+             "MODULE 3  COUPURE", "MODULE 3  RESO", "MODULE 4  COUPURE", "MODULE 4  RESO", "FILTRE 2  RESO",
+             "LFO 1  INTENSITE", "LFO 2  INTENSITE", "LFO 3  INTENSITE", "LFO 4  INTENSITE",
+             "DESSIN 1  INTENSITE", "DESSIN 2  INTENSITE", "DESSIN 3  INTENSITE", "DESSIN 4  INTENSITE",
+             "FILTRE 1  FORME", "MODULE 3  FORME", "MODULE 4  FORME" };
 }
 
 //==============================================================================
@@ -3364,6 +3733,7 @@ void MonSyntheProcessor::loadFactoryPreset (int index)
     for (const auto& kv : presets[(size_t) index].values)
         if (auto* rp = apvts.getParameter (kv.first))
             rp->setValueNotifyingHost (rp->convertTo0to1 (kv.second));
+    migrateLegacyParams();
 
     presetLoading = false;
 }

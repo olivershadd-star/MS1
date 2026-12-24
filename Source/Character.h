@@ -25,9 +25,12 @@ inline float fastTanh (float x) noexcept
 //   type 1 DIODE   : 3 pôles, retour passe-haut (la résonance mange moins le grave : son « acide »)
 //   type 2 SALE LP / 3 SALE BP / 4 SALE HP : SVF dont la bande passante sature (résonance rugueuse)
 //   type 5 CASCADE : deux SVF saturants en série (pente raide et grain)
+//   type 6 MS-20   : passe-haut léger devant un passe-bas 12 dB très résonant, bande passante saturée (agressif, bruyant)
+//   type 7 SEM     : SVF doux, une commande glisse du passe-bas au coupe-bande puis au passe-haut
+//   type 8 OTA     : 4 pôles doux, la saturation n'est que dans la boucle de résonance (peu de distorsion, grave conservé)
 struct NlFilter
 {
-    enum Type { Ladder = 0, Diode = 1, SvfLp = 2, SvfBp = 3, SvfHp = 4, Cascade = 5 };
+    enum Type { Ladder = 0, Diode = 1, SvfLp = 2, SvfBp = 3, SvfHp = 4, Cascade = 5, Ms20 = 6, Sem = 7, Ota = 8 };
 
     float s[2][4] {};
     float hp[2] {};
@@ -39,11 +42,13 @@ struct NlFilter
     float drv = 1.6f;
     float hpA = 0.01f;
     float outGain = 1.0f;
+    float hpG = 0.02f;        // MS-20 : coefficient du passe-haut d'entrée
+    float wLp = 1.0f, wHp = 0.0f;      // SEM : poids du passe-bas et du passe-haut
 
     void reset() noexcept { std::memset (s, 0, sizeof (s)); std::memset (hp, 0, sizeof (hp)); std::memset (xPrev, 0, sizeof (xPrev)); }
 
-    // fc en Hz, q de 0,5 à 10, drive de 0 à 1
-    void set (int t, double sr, float fc, float q, float drive) noexcept
+    // fc en Hz, q de 0,5 à 10, drive de 0 à 1 ; extra de 0 à 1 : passe-haut du MS-20, forme du SEM
+    void set (int t, double sr, float fc, float q, float drive, float extra = 0.5f) noexcept
     {
         type = t;
         const double fs2 = sr * 2.0;
@@ -62,6 +67,27 @@ struct NlFilter
             case Diode:
                 k = 4.6f * r * (1.0f - 0.55f * g1);
                 outGain = (1.0f + 0.3f * k) / drv * 1.6f;
+                break;
+            case Ms20:
+            {
+                k = 1.0f / std::max (0.6f, q * 1.6f);
+                outGain = 0.8f;
+                const float hpFc = 20.0f * std::pow (100.0f, std::min (1.0f, std::max (0.0f, extra)));
+                hpG = (float) (1.0 - std::exp (-twoPi * (double) hpFc / fs2));
+                break;
+            }
+            case Sem:
+            {
+                k = 1.0f / std::min (4.0f, std::max (0.5f, q));
+                outGain = 1.0f;
+                const float m = std::min (1.0f, std::max (0.0f, extra));
+                wLp = m <= 0.5f ? 1.0f : 2.0f * (1.0f - m);
+                wHp = m <= 0.5f ? 2.0f * m : 1.0f;
+                break;
+            }
+            case Ota:
+                k = 3.8f * r * (1.0f - 0.55f * g1);
+                outGain = (1.0f + 0.5f * k) / (0.7f * drv);
                 break;
             default:
                 k = 1.0f / std::max (0.5f, q);
@@ -112,6 +138,31 @@ struct NlFilter
                 svfStep (s[ch], x, k, drv * 1.2f, gT, lp, bp, h);
                 return type == SvfLp ? lp : (type == SvfBp ? bp * 2.0f : h);
             }
+            case Ms20:
+            {
+                hp[ch] += hpG * (x - hp[ch]);                            // passe-haut d'entrée (un pôle)
+                const float g = 0.8f + 0.5f * drv;
+                const float u = fastTanh ((x - hp[ch]) * g) / g;        // l'entrée est déjà écrêtée, comme sur la machine
+                float lp, bp, h;
+                svfStep (s[ch], u, k, drv * 1.5f, gT, lp, bp, h);
+                return lp * outGain;
+            }
+            case Sem:
+            {
+                float lp, bp, h;
+                svfStep (s[ch], x, k, 1.0f, gT, lp, bp, h);
+                return wLp * lp + wHp * h;
+            }
+            case Ota:
+            {
+                float* st = s[ch];
+                const float u = fastTanh (0.7f * drv * x - k * st[3]);   // saturation seulement ici, les étages restent linéaires
+                st[0] += g1 * (u - st[0]);
+                st[1] += g1 * (st[0] - st[1]);
+                st[2] += g1 * (st[1] - st[2]);
+                st[3] += g1 * (st[2] - st[3]);
+                return st[3] * outGain;
+            }
             default:     // CASCADE
             {
                 float lp, bp, h;
@@ -131,6 +182,77 @@ struct NlFilter
         const float y2 = sub (ch, x);
         return 0.5f * (y1 + y2);
     }
+};
+
+//==============================================================================
+// Filtre biquadratique (formules de R. Bristow-Johnson), sans allocation : pour les modules EQ / coupe-bande de la chaîne soustractive
+struct Biquad
+{
+    float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+    float z1[2] {}, z2[2] {};
+
+    void reset() noexcept { z1[0] = z1[1] = z2[0] = z2[1] = 0.0f; }
+
+    inline float process (int ch, float x) noexcept
+    {
+        const float y = b0 * x + z1[ch];
+        z1[ch] = b1 * x - a1 * y + z2[ch];
+        z2[ch] = b2 * x - a2 * y;
+        return y;
+    }
+
+    void setRaw (double B0, double B1, double B2, double A0, double A1, double A2) noexcept
+    {
+        const double i = 1.0 / A0;
+        b0 = (float) (B0 * i);  b1 = (float) (B1 * i);  b2 = (float) (B2 * i);
+        a1 = (float) (A1 * i);  a2 = (float) (A2 * i);
+    }
+
+    static void trig (double sr, double f, double q, double& cw, double& alpha) noexcept
+    {
+        f = std::min (std::max (f, 20.0), sr * 0.45);
+        q = std::min (std::max (q, 0.1), 20.0);
+        const double w = twoPi * f / sr;
+        cw = std::cos (w);
+        alpha = std::sin (w) / (2.0 * q);
+    }
+
+    void lowpass (double sr, double f, double q) noexcept
+    {
+        double cw, al;  trig (sr, f, q, cw, al);
+        setRaw ((1.0 - cw) * 0.5, 1.0 - cw, (1.0 - cw) * 0.5, 1.0 + al, -2.0 * cw, 1.0 - al);
+    }
+    void highpass (double sr, double f, double q) noexcept
+    {
+        double cw, al;  trig (sr, f, q, cw, al);
+        setRaw ((1.0 + cw) * 0.5, -(1.0 + cw), (1.0 + cw) * 0.5, 1.0 + al, -2.0 * cw, 1.0 - al);
+    }
+    void notch (double sr, double f, double q) noexcept
+    {
+        double cw, al;  trig (sr, f, q, cw, al);
+        setRaw (1.0, -2.0 * cw, 1.0, 1.0 + al, -2.0 * cw, 1.0 - al);
+    }
+    void peak (double sr, double f, double q, double gainDb) noexcept
+    {
+        double cw, al;  trig (sr, f, q, cw, al);
+        const double A = std::pow (10.0, gainDb / 40.0);
+        setRaw (1.0 + al * A, -2.0 * cw, 1.0 - al * A, 1.0 + al / A, -2.0 * cw, 1.0 - al / A);
+    }
+    void lowShelf (double sr, double f, double gainDb) noexcept
+    {
+        double cw, al;  trig (sr, f, 0.71, cw, al);
+        const double A = std::pow (10.0, gainDb / 40.0), sq = 2.0 * std::sqrt (A) * al;
+        setRaw (A * ((A + 1.0) - (A - 1.0) * cw + sq), 2.0 * A * ((A - 1.0) - (A + 1.0) * cw), A * ((A + 1.0) - (A - 1.0) * cw - sq),
+                (A + 1.0) + (A - 1.0) * cw + sq, -2.0 * ((A - 1.0) + (A + 1.0) * cw), (A + 1.0) + (A - 1.0) * cw - sq);
+    }
+    void highShelf (double sr, double f, double gainDb) noexcept
+    {
+        double cw, al;  trig (sr, f, 0.71, cw, al);
+        const double A = std::pow (10.0, gainDb / 40.0), sq = 2.0 * std::sqrt (A) * al;
+        setRaw (A * ((A + 1.0) + (A - 1.0) * cw + sq), -2.0 * A * ((A - 1.0) + (A + 1.0) * cw), A * ((A + 1.0) + (A - 1.0) * cw - sq),
+                (A + 1.0) - (A - 1.0) * cw + sq, 2.0 * ((A - 1.0) - (A + 1.0) * cw), (A + 1.0) - (A - 1.0) * cw - sq);
+    }
+    void setNeutral() noexcept { b0 = 1.0f; b1 = b2 = a1 = a2 = 0.0f; }
 };
 
 //==============================================================================

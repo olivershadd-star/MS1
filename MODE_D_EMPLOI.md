@@ -1,6 +1,6 @@
 # MS1 — Mode d'emploi
 
-*MS1 par ANKS Labs, version 0.4.x. Tout tient sur une seule page. Ce document suit l'écran de haut en bas, puis détaille la modulation et les LFO.*
+*MS1 par ANKS Labs, version 0.5.x. Tout tient sur une seule page. Ce document suit l'écran de haut en bas, puis détaille la modulation, les LFO et les dessins. Le numéro 0.x veut dire « en recherche » : MS1 se juge à l'oreille et continue d'évoluer.*
 
 ---
 
@@ -19,17 +19,22 @@
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ MS1  [<] [ nom du preset ] [>]  CLAVIER   VOLUME ———   P M G   QUALITÉ     │  EN-TÊTE
-├──────────────────────┬──────────────────────┬──────────────────────────────┤
-│ OSCILLATEUR A        │ OSCILLATEUR B        │ MIXEUR / FM / BRUIT          │  RANGÉE 1
-├──────────────────────┴───────────┬──────────┴───────────┬──────────────────┤
-│ FILTRES                          │ UNISON / VOIX        │ INSERT / TIMBRE  │  RANGÉE 2
-├──────────────────────────────────┴──────────────────────┴──────────────────┤
-│ MODULATEURS  (pastilles + 6 onglets) │ EFFETS / SORTIE                     │  RANGÉE 3
-│ ENVELOPPES·LFO·JEU·SEQ·ROUTES·DESSIN │ (CHORUS · DELAY · REVERB · PHASER)  │
-└──────────────────────────────────────┴─────────────────────────────────────┘
+├────────────────┬────────────────┬──────────────────────────────────────────┤
+│ OSCILLATEUR A  │ OSCILLATEUR B  │ SOURCES : bruit, sub, corde, reso        │  RANGÉE 1
+│                │                │ FM / RING / AM et HAUTEUR / DÉPART       │
+├────────────────┴────────────────┴───────────────┬──────────────────────────┤
+│ SOUSTRACTIF : 4 modules (filtres et EQ)         │ UNISON / VOIX / TIMBRE   │  RANGÉE 2
+│ rangés dans l'ordre que tu veux + courbe        │ / VIE                    │
+├─────────────────────────────────────────────────┼──────────────────────────┤
+│ MODULATEURS : pastilles + onglets               │ EFFETS : DISTO · RACK ·  │  RANGÉE 3
+│ ENVELOPPES · LFO · JEU · SEQ · ROUTES · DESSIN  │ CHORUS · DELAY · REVERB  │
+│                                                 │ · PHASER                 │
+│                                                 │ MASTER : COMPRESSEUR ·   │
+│                                                 │ LIMITEUR · EQ FINAL      │
+└─────────────────────────────────────────────────┴──────────────────────────┘
 ```
 
-Le son circule ainsi : **Oscillateurs A + B + bruit + sub → Filtres → Insert (distorsion) → Effets → Sortie**.
+Le son circule ainsi : **Oscillateurs A + B + sources (bruit, sub…) → Soustractif (les 4 modules, dans l'ordre choisi) → Distorsion (par voix) → Enveloppe de volume → Effets (chorus, phaser, delay, reverb) → égaliseur final → rack de 4 effets → compresseur → largeur → volume → anti-écrêtage → limiteur**.
 
 ---
 
@@ -77,83 +82,109 @@ Le **chemin du fichier est mémorisé** avec le preset ou le projet Ableton : si
 
 ---
 
-## 5. Mixeur / FM / Bruit
+## 5. Les deux panneaux de sources (à droite des oscillateurs)
 
-Deux rangées de potards, plus trois menus (type de bruit, mode FM, mode de phase).
-
-**Rangée du haut**
-- **BRUIT** (niveau), **TON** (brillance), **DECAY** (durée) : bruit ajouté au son. Types : BLANC, ROSE, SALE, IMPULSIONS, GRAIN.
+**Panneau du haut : SOURCES — BRUIT / SUB / CORDE / RESO**
+- **Menu** : type de bruit (BLANC, ROSE, SALE, IMPULSIONS, GRAIN).
+- **BRUIT** (niveau), **TON** (brillance), **DECAY** (durée) : bruit ajouté au son.
 - **SUB** : une octave sous le son, pour le poids.
 - **CORDE** + **DUREE**, **RESO** + **DUREE** : ajoutent une résonance qui prolonge le son après l'attaque (niveau et durée).
 
-**Rangée du bas**
-- **FM** : B fait vibrer la phase de A (modulation de fréquence). **RATIO** règle le rapport de hauteur entre les deux, **ENV FM** fait dépendre la FM de l'enveloppe MOD. Menu FM : TABLE (le modulateur utilise la table de B) ou SINUS (le modulateur est une sinusoïde).
+**Panneau du bas : FM / RING / AM et HAUTEUR / DEPART**
+- **Menus** : mode FM (TABLE : le modulateur utilise la table de B ; SINUS : une sinusoïde) et mode de phase de départ (ALEATOIRE : chaque note est un peu différente ; FIXE : toujours pareil ; LIBRE).
+- **FM** : B fait vibrer la phase de A (modulation de fréquence). **RATIO** règle le rapport de hauteur entre les deux, **ENV FM** fait dépendre la FM de l'enveloppe MOD.
 - **RING** : multiplication A × B (sons métalliques). **AM** : modulation d'amplitude de A par B.
 - **ENV PITCH** + **DUREE** : la hauteur démarre plus haut (ou plus bas) puis retombe vite. Pour les kicks et les « pew ».
-- **PHASE** : phase de départ. Menu de phase : ALEATOIRE (chaque note est un peu différente), FIXE (toujours pareil), LIBRE.
+- **PHASE** : phase de départ.
 
 ---
 
-## 6. Filtres
+## 6. Soustractif : filtres et égaliseurs
 
-**Filtre 1** (toujours actif)
-- Menu de type : LP 12, LP 24 (passe-bas), HP (passe-haut), BP (passe-bande), NOTCH, COMB (peigne), ECHELLE, DIODE, SALE LP / BP / HP, CASCADE.
-- **COUPURE** : fréquence du filtre. **RESO** : résonance. **DRIVE** : saturation dans le filtre.
+C'est la chaîne qui sculpte le son après les oscillateurs. Elle est faite de **quatre modules** :
+
+| Module | Ce que c'est |
+|---|---|
+| **FILTRE 1** | Toujours actif. 15 types (voir plus bas). |
+| **FILTRE 2** | OFF, LP 12, HP, BP, NOTCH ou FORMANTS (voyelles). En **SERIE** (il filtre ce qui sort du module d'avant) ou **PARALLELE** (il filtre l'entrée du module d'avant, puis les deux sorties se mélangent avec MIX 2). |
+| **MODULE 3** et **MODULE 4** | Éteints au départ. Choisis un type : EQ 3 BANDES, COUPE-BANDE, PASSE-HAUT 12 ou 24, PASSE-BAS 12 ou 24, MS-20, SEM, OTA, NOTCH AIGU. |
+
+**Les quatre modules sont rangés dans l'ordre que tu veux.** Quatre pastilles s'affichent en haut du panneau, dans l'ordre où le son les traverse (de gauche à droite). Clique sur une pastille pour la choisir : ses réglages s'affichent dessous. Les flèches **`<`** et **`>`** la déplacent dans la chaîne. Au départ, l'ordre est celui des anciennes versions (FILTRE 1, FILTRE 2, MODULE 3, MODULE 4), donc tes anciens presets sonnent pareil.
+
+À droite, une **courbe** montre à peu près la réponse de toute la chaîne (ordre et mode parallèle compris). La distorsion et le DRIVE s'ajoutent en plus et ne sont pas dans la courbe.
+
+### FILTRE 1 : les types
+LP 12, LP 24 (passe-bas), HP (passe-haut), BP (passe-bande), NOTCH, COMB (peigne), ECHELLE, DIODE, SALE LP / BP / HP, CASCADE, et trois nouveaux : **MS-20** (agressif), **SEM** (qui passe en douceur de passe-bas à coupe-bande puis passe-haut) et **OTA** (passe-bas qui grogne quand la résonance monte).
+- **COUPURE** : fréquence du filtre. **RESO** : résonance. **DRIVE** : saturation à l'entrée de la chaîne, avant tous les modules.
+- **FORME** : sert seulement pour **SEM** (de passe-bas à passe-haut) et **MS-20** (le potard devient **PH ENTREE**, un passe-haut placé avant le filtre).
 - **ENV** : de combien l'enveloppe FILTRE ouvre ou ferme le filtre (négatif = inverse). **CLAVIER** : le filtre suit la note jouée.
 
-**Filtre 2** (à régler à droite)
-- Menu de type : OFF (éteint), LP 12, HP, BP, NOTCH, FORMANTS (voyelles). Menu de mode : SERIE (après le filtre 1) ou PARALLELE.
-- **COUPURE 2**, **RESO 2**, **MIX 2**, **VOYELLE** (utile en mode FORMANTS).
+### FILTRE 2, MODULE 3, MODULE 4
+- Chaque module a son **menu d'enveloppe** : **ENV FILTRE** ou **ENV MOD**. Le potard **ENV** donne la quantité (négatif = inverse). **CLAVIER** : le module suit la note.
+- Les étiquettes des potards changent avec le type choisi (par exemple FREQ MIL., LARGEUR, GRAVE, MILIEU, AIGU pour l'EQ 3 BANDES). Une ligne d'aide sous le panneau explique le type choisi.
+- **EQ 3 BANDES** : GRAVE et AIGU (plateaux) et MILIEU à la fréquence FREQ ; LARGEUR = finesse du milieu. Au centre, une bande ne change rien ; vers la droite elle monte, vers la gauche elle baisse (15 dB).
+- **COUPE-BANDE** : enlève une zone autour de FREQ ; LARGEUR règle l'étroitesse.
+- **PASSE-HAUT / PASSE-BAS** à 12 ou 24 dB par octave ; RESO ajoute un pic à la coupure.
+- **MS-20**, **SEM**, **OTA** : les mêmes caractères que pour le filtre 1.
+- **NOTCH AIGU** : un creux très étroit vers 12 kHz (le trou que l'on entend sur certaines machines).
 
-La petite courbe affiche la forme du filtre 1.
+Chaque enveloppe dit ce qu'elle pilote : regarde sous les enveloppes dans l'onglet ENVELOPPES (§11).
 
 ---
 
-## 7. Unison / Voix
+## 7. Unison / Voix / Timbre / Vie
 
 - **Menu de mode** : comment les voix d'unison sont réparties (LINEAIRE, EXPO, SUPER, OCTAVES, QUINTES, MINEUR, MAJEUR, CLUSTER).
 - **VOIX** : nombre de voix empilées par note (1 à 7). **DESACCORD** : écart entre elles. **STEREO** : étalement gauche/droite. **BLEND** : niveau des voix latérales par rapport à la voix centrale.
 - **MONO** : une seule note à la fois. **GLIDE** : glissé de hauteur entre deux notes.
 
 ---
-
-## 8. Insert / Timbre
-
-- **Menu de type** : SOFT, HARD, FOLD, CRUSH, ASYM (types de distorsion).
-- **QUANTITE** : force de la distorsion. **MIX** : dosage avec le son d'origine.
 - **TIMBRE** : quantité d'un timbre qui évolue pendant la note : le son démarre brillant puis s'assombrit. **DUREE** : temps que ça prend. **FIN** : la brillance où il se stabilise, en octaves au-dessus de la note jouée.
+- **VIE** : le petit hasard qui rend chaque note un peu différente (légers écarts d'accord, de filtre, de niveau, comme sur une vraie machine). **100 % = comme avant** ; 0 % = tout est parfaitement identique d'une note à l'autre ; jusqu'à 200 % pour une machine capricieuse.
+- **VIE +** (VIE ÉTENDUE) : étend ce hasard à d'autres endroits : coupure du filtre 2, hauteur de l'oscillateur B, résonance du filtre 1 et durée des enveloppes. À zéro, rien ne change.
+
+---
+
+## 8. La distorsion (dans le panneau EFFETS, onglet DISTO)
+
+Elle agit **sur chaque voix**, juste après la chaîne soustractive.
+- **Menu de type** : SOFT et ASYM (chaleur), HARD (sec), FOLD (repli d'onde), CRUSH (bits), **CHEBYSHEV** (ajoute surtout les harmoniques 3 et 5) et **DOUX>DUR** (de la saturation douce à l'écrêtage franc quand la QUANTITE monte).
+- **QUANTITE** : force de la distorsion. **MIX** : dosage avec le son d'origine.
 
 ---
 
 ## 9. Modulation : faire bouger les potards tout seuls
 
-C'est le cœur de MS1. Le principe : une **source** (un LFO, une enveloppe, une macro…) pousse un potard de haut en bas, tout le temps.
+C'est le cœur de MS1. Le principe : une **source** (un LFO, une enveloppe, un dessin, une macro…) pousse un potard de haut en bas, tout le temps. Il y a **deux façons** de brancher :
 
-### Comment faire
+1. **En glissant** une pastille sur un potard (ce paragraphe) : le branchement va dans la liste des **12 branchements libres** (onglet ROUTES).
+2. **Par les cartes** des LFO et des dessins (§10 et §11) : chaque carte a **3 cibles** toutes prêtes, à choisir dans un menu, avec leur quantité. Ces branchements-là s'ajoutent aux 12 branchements libres.
 
-1. Dans la zone MODULATEURS, repère les **pastilles** colorées (LFO 1, ENV MOD, MACRO 1…).
+### Comment faire en glissant
+
+1. Dans la zone MODULATEURS, repère les **pastilles** colorées (LFO 1, ENV MOD, DESSIN 1, MACRO 1…).
 2. **Glisse une pastille sur un potard** et lâche. Le potard reçoit un **arc blanc** : il est modulé, à **+50 %** au départ.
 3. **Clic droit sur le potard** : le menu montre les sources branchées. Choisis une source pour fixer sa quantité (−100 % à +100 %, un négatif inverse l'effet) ou **Retirer**. « Ajouter une source » permet d'en brancher une autre sans glisser.
 4. Relâcher la même pastille sur le même potard remet sa quantité à +50 %.
-5. Pour **voir et régler tous les branchements d'un coup**, ouvre l'onglet **ROUTES** (§11).
+5. Pour **voir et régler tous les branchements libres d'un coup**, ouvre l'onglet **ROUTES** (§11).
 
 À savoir :
 - On peut brancher **plusieurs sources sur un même potard**. Leurs effets s'additionnent.
-- Il y a **12 branchements au maximum** pour tout le synthé. L'onglet affiche le compte (« ROUTES 5/12 »). Quand c'est plein, un nouveau glissé ne branche rien et un message rouge s'affiche en haut de la zone MODULATEURS : retire-en un (bouton **x** de l'onglet ROUTES, ou clic droit › Retirer).
+- Il y a **12 branchements libres au maximum**. L'onglet affiche le compte (« ROUTES 5/12 »). Quand c'est plein, un nouveau glissé ne branche rien et un message rouge s'affiche en haut de la zone MODULATEURS : retire-en un (bouton **x** de l'onglet ROUTES, ou clic droit › Retirer). Les cartes, elles, ne comptent pas dans ces 12.
 - L'arc blanc indique seulement « ce potard est modulé » et dans quel sens. Son dessin est indicatif : avec un LFO, le potard bouge des deux côtés de sa position.
 - La modulation s'ajoute au réglage du potard. Le potard reste le « centre » autour duquel ça bouge.
 
-### Les 20 potards qui acceptent un glissé
+### Les potards qui acceptent un glissé
 
 | Zone | Potards |
 |---|---|
 | Oscillateurs | POSITION A, WARP A, NIVEAU A, POSITION B, WARP B, NIVEAU B |
-| Mixeur | BRUIT, FM, RING |
-| Filtres | COUPURE, RESO, DRIVE, ENV, COUPURE 2, VOYELLE |
-| Unison / Insert | DESACCORD, QUANTITE (distorsion) |
-| Modulateurs | QTE MOD (onglet ENVELOPPES), VITESSE du LFO 1, VITESSE du LFO 2 |
+| Sources du son | BRUIT, FM, RING |
+| Soustractif | COUPURE, RESO, DRIVE, FORME, ENV (filtre 1) ; COUPURE 2, RESO 2, VOYELLE ; FREQ et RESO du MODULE 3 et du MODULE 4 ; le premier réglage A (GRAVE, FORME…) des modules 3 et 4 |
+| Unison / Distorsion | DESACCORD, QUANTITE (distorsion) |
+| Modulateurs | QTE MOD (onglet ENVELOPPES), VITESSE du LFO 1 et du LFO 2, **INTENSITE des 4 LFO et des 4 dessins** |
 
-Les autres réglages (hauteur, volume, effets…) ne reçoivent pas de glissé. Pour la **hauteur** (vibrato) et le **volume** (trémolo), passe par l'onglet **ROUTES** : la cible peut y être n'importe quel réglage du moteur.
+Les autres réglages (hauteur, volume, effets…) ne reçoivent pas de glissé. Pour la **hauteur** (vibrato) et le **volume** (trémolo), passe par l'onglet **ROUTES** ou par les cartes : la cible peut être n'importe quel réglage de la liste (42 cibles).
 
 ### Les sources (les pastilles)
 
@@ -162,8 +193,8 @@ Les autres réglages (hauteur, volume, effets…) ne reçoivent pas de glissé. 
 | **LFO 1, 2, 3, 4** | Quatre oscillateurs lents (§10) | des deux côtés (−1 à +1) |
 | **ENV MOD** | Enveloppe de l'onglet ENVELOPPES (MOD) | de 0 à 1 à chaque note |
 | **ENV FILTRE** | Enveloppe FILTRE | de 0 à 1 à chaque note |
-| **ENV PITCH** | La chute de hauteur du MIXEUR | de 0 à 1, très rapide |
-| **DESSIN** | Une courbe en escalier que tu dessines (onglet DESSIN) | des deux côtés (−1 à +1) |
+| **ENV PITCH** | La chute de hauteur des sources du son | de 0 à 1, très rapide |
+| **DESSIN 1, 2, 3, 4** | Quatre courbes en escalier que tu dessines (onglet DESSIN, §11) | des deux côtés (−1 à +1) |
 | **ALEA** | Une valeur au hasard tirée à chaque nouvelle note | des deux côtés, fixe pendant la note |
 | **MACRO 1 à 4** | Quatre potards à tourner à la main (onglet JEU) | de 0 à 1 |
 | **VELOCITE** | La force avec laquelle tu appuies | de 0 à 1 |
@@ -178,13 +209,13 @@ Une source à pleine course (100 %) déplace la cible de :
 
 | Cible | Effet à 100 % |
 |---|---|
-| POSITION A / B, WARP, NIVEAU, FM, RING, BRUIT, QUANTITE, DRIVE, VOYELLE | toute la course du potard |
-| COUPURE et COUPURE 2 | ±5 octaves |
+| POSITION A / B, WARP, NIVEAU, FM, RING, BRUIT, QUANTITE, DRIVE, VOYELLE, FORME, INTENSITE d'un LFO ou d'un dessin | toute la course du potard |
+| COUPURE, COUPURE 2, COUPURE des modules 3 et 4 | ±5 octaves |
 | RESO | ±4 sur l'échelle de résonance |
 | DESACCORD | ±50 centièmes de demi-ton |
 | VITESSE d'un LFO | ×8 (ou ÷8 si négatif) |
-| PITCH HAUTEUR (onglet ROUTES) | ±12 demi-tons (3 % = ±0,36 demi-ton) |
-| AMP VOLUME (onglet ROUTES) | ±100 % du volume (50 % = le volume oscille entre ½ et 1,5 fois) |
+| PITCH HAUTEUR | ±12 demi-tons (3 % = ±0,36 demi-ton) |
+| AMP VOLUME | ±100 % du volume (50 % = le volume oscille entre ½ et 1,5 fois) |
 
 Un LFO à 50 % fait donc bouger la coupure de ±2,5 octaves autour du réglage du potard.
 
@@ -192,24 +223,29 @@ Un LFO à 50 % fait donc bouger la coupure de ±2,5 octaves autour du réglage d
 
 ## 10. Les LFO en détail
 
-Un LFO (oscillateur basse fréquence) est un mouvement qui se répète : monter, descendre, monter, descendre. Seul, il ne fait aucun bruit. Il faut le **brancher** sur un potard (§9) pour qu'il serve.
+Un LFO (oscillateur basse fréquence) est un mouvement qui se répète : monter, descendre, monter, descendre. Seul, il ne fait aucun bruit. Il faut le **brancher** sur un potard (§9) ou lui donner une **cible dans sa carte** pour qu'il serve.
 
-MS1 en a **quatre**. Ils se règlent dans l'onglet **LFO** de la zone MODULATEURS.
+MS1 en a **quatre**. Ils se règlent dans l'onglet **LFO** de la zone MODULATEURS : **une carte par LFO**, titrée LFO 1, LFO 2, LFO 3, LFO 4.
 
-### Où est quoi
+![Onglet LFO](docs/lfo.png)
 
-L'onglet LFO montre **quatre colonnes titrées LFO 1, LFO 2, LFO 3, LFO 4**, puis un bloc **COMMUN** à droite. Chaque colonne a :
+### Une carte, de haut en bas
 
 | Réglage | Rôle |
 |---|---|
-| **Menu du haut : la forme** | Sinus, Triangle, Saw, Carré, Saw bas, Hasard pas, Hasard lisse |
-| **Menu du bas : la synchro** | LIBRE, ou une durée musicale (4 MES, 2 MES, 1 MES, 1/2, 1/4, 1/8, 1/16, 1/32) |
-| **Dessin** | La forme choisie, sur deux cycles (quatre pour les formes « Hasard »). Un **point blanc** la parcourt à la vitesse réglée. En haut à droite : la vitesse en Hz, ou la durée de synchro. |
-| **VITESSE** | Vitesse en hertz (0,05 à 20 cycles par seconde). **Grisé et marqué SYNCHRO dès que la synchro n'est plus sur LIBRE** : il ne sert à rien dans ce cas. |
+| **Menu de la forme** | Sinus, Triangle, Saw, Carré, Saw bas, Hasard pas, Hasard lisse |
+| **Menu de synchro** | LIBRE, ou une durée musicale (4 MES, 2 MES, 1 MES, 1/2, 1/4, 1/8, 1/16, 1/32) |
+| **Menu de zone** | **VIT x1** (de 0,05 à 20 cycles par seconde), **VIT x10** (jusqu'à 200) ou **VIT x50** (jusqu'à 1 000 : le LFO devient presque un son, il fait grogner le timbre). Ne sert qu'en LIBRE. |
+| **Écran** | La forme choisie, sur deux cycles (quatre pour les formes « Hasard »). Un **point blanc** la parcourt à la vitesse réglée, et la courbe montre aussi la **hauteur réelle** (intensité). En haut à droite : la vitesse en Hz, ou la durée de synchro. |
+| **VITESSE** | Vitesse en hertz. **Grisé et marqué SYNCHRO dès que la synchro n'est plus sur LIBRE.** |
+| **INTENSITE** | La **force de tout le LFO** : 100 % = pleine force, 0 % = le LFO ne fait plus rien, quelles que soient ses cibles. Ce potard accepte lui-même un glissé : un dessin ou un autre LFO peut faire monter et descendre la force d'un LFO. |
+| **MONTEE** (0 à 6 secondes) | À chaque note, **ce LFO** démarre à zéro et monte progressivement à pleine force. À zéro : pas de montée. |
+| **DOSAGE** | Menu : **SANS DOSAGE**, **DOSE : MOLETTE**, **DOSE : VELOCITE** ou **DOSE : AFTERTOUCH**. Avec un dosage, la force du LFO suit la molette, la force de ton jeu ou la pression de la touche. Le curseur à côté règle de combien (0 % = le dosage ne change rien ; 100 % = sans molette, plus de LFO). |
+| **3 CIBLES** | Trois lignes. Chacune a un **menu de cible** (la liste de 42 réglages) et un **curseur de quantité** de −100 % à +100 %. Le chiffre s'affiche sur le curseur. |
 
 Le dessin est un **aperçu** : les formes « Hasard » y montrent des valeurs d'exemple, et le point ne suit pas une note en particulier (chaque note démarre son propre LFO).
 
-Le bloc **COMMUN** contient **MONTEE** et **INTENSITE** (voir plus bas).
+**Réglage d'origine** : la 1re cible du LFO 1 est **OSC A POSITION à 20 %** (c'est l'ancien potard INTENSITE du bloc commun, repris tel quel pour que les anciens presets sonnent pareil). Tu veux un LFO 1 « neutre » ? Mets cette quantité à zéro. Les autres cibles sont vides au départ.
 
 ### Les formes
 
@@ -225,47 +261,45 @@ Le bloc **COMMUN** contient **MONTEE** et **INTENSITE** (voir plus bas).
 
 ### LIBRE ou synchro
 
-- **LIBRE** : la vitesse est celle du potard VITESSE, en hertz. **Chaque nouvelle note démarre son LFO à un endroit différent** du cycle : le son reste vivant, deux notes ne bougent jamais pareil.
-- **Une durée musicale** (1/4, 1/8…) : un cycle dure exactement cette valeur, au **tempo** de ton morceau. Dans Ableton, c'est le tempo du projet. En application autonome, c'est le curseur **TEMPO** de l'onglet SEQ. **Chaque note repart au début du cycle** : le mouvement est le même à chaque note. Le potard VITESSE est alors sans effet.
+- **LIBRE** : la vitesse est celle du potard VITESSE (multipliée par la zone). **Chaque nouvelle note démarre son LFO à un endroit différent** du cycle : le son reste vivant, deux notes ne bougent jamais pareil.
+- **Une durée musicale** (1/4, 1/8…) : un cycle dure exactement cette valeur, au **tempo** de ton morceau. Dans Ableton, c'est le tempo du projet. En application autonome, c'est le curseur **TEMPO** de l'onglet SEQ. **Chaque note repart au début du cycle** : le mouvement est le même à chaque note. VITESSE et zone sont alors sans effet.
 
 Chaque note joue ses propres LFO : jouer un accord, c'est avoir autant de LFO que de notes.
 
-### MONTEE et INTENSITE (bloc COMMUN)
-
-- **INTENSITE** : c'est un **branchement déjà fait**, indépendant du glissé. Il envoie **LFO 1 sur POSITION de l'oscillateur A**, de 0 à 100 %. Il est réglé à **20 %** dans le réglage initial (chaque preset a le sien), donc LFO 1 fait déjà bouger le timbre de A avant que tu aies glissé quoi que ce soit. Tu veux un LFO 1 « neutre » avant de le brancher ailleurs ? Mets INTENSITE à zéro.
-- **MONTEE** (0 à 6 secondes) : à chaque note, **les quatre LFO** démarrent à zéro et montent progressivement à pleine force sur cette durée. À zéro : pas de montée. Ce potard agit sur LFO 1, 2, 3 et 4.
-
-Branchement semblable pour l'enveloppe : **QTE MOD** (onglet ENVELOPPES) envoie ENV MOD sur POSITION de A.
-
-### Moduler la vitesse d'un LFO
+### Moduler la vitesse ou la force d'un LFO
 
 Les potards **VITESSE de LFO 1 et LFO 2** acceptent un glissé (§9). Exemple : LFO 2 lent sur la VITESSE de LFO 1, et le premier accélère puis ralentit en boucle. (La VITESSE de LFO 3 et 4 n'est pas modulable.) La modulation agit aussi en synchro.
+Les **INTENSITE** des 4 LFO et des 4 dessins sont modulables, même par les cartes (cibles « LFO 1 INTENSITE », « DESSIN 2 INTENSITE », etc.).
 
 ### Recettes
 
 **Wobble de basse (techno, indus)**
-1. Onglet LFO, colonne 1 : forme **Triangle**, synchro **1/8**. Mets **INTENSITE à 0** pour que LFO 1 ne touche que ce que tu décides.
-2. Glisse la pastille **LFO 1** sur **COUPURE** (filtre). Clic droit › règle à +50 % ou plus.
+1. Onglet LFO, carte 1 : forme **Triangle**, synchro **1/8**.
+2. Dans les 3 cibles : mets **FILTRE  CUTOFF** (la coupure du filtre 1) en cible 2 à +50 % ou plus. Mets la cible 1 (OSC A POSITION) à zéro si tu ne veux pas que le timbre bouge.
 3. Monte un peu **RESO**. Le filtre « parle » au rythme du morceau.
 
 **Pas de hasard calés sur le tempo**
-1. Colonne 4 : forme **Hasard pas**, synchro **1/16**.
-2. Glisse **LFO 4** sur **COUPURE** à +30 %. La coupure saute à une valeur différente à chaque double-croche.
+1. Carte 4 : forme **Hasard pas**, synchro **1/16**.
+2. Cible 1 : **FILTRE  CUTOFF** à +30 %. La coupure saute à une valeur différente à chaque double-croche.
 
 **Respiration lente du timbre**
-1. Colonne 3 : forme **Sinus**, synchro **LIBRE**, **VITESSE** très bas (autour de 0,1 Hz).
-2. Glisse **LFO 3** sur **POSITION B** (et monte NIVEAU de B).
+1. Carte 3 : forme **Sinus**, synchro **LIBRE**, **VITESSE** très bas (autour de 0,1 Hz).
+2. Cible 1 : **OSC B  POSITION** (et monte NIVEAU de B).
+
+**Grognement (modulation très rapide)**
+1. Carte 2 : forme **Sinus**, zone **VIT x50**, **VITESSE** vers le haut.
+2. Cible : **FILTRE  CUTOFF** ou **OSC A  POSITION**, quantité modeste. Le LFO devient presque un son : il salit et fait grogner le timbre.
 
 **Mouvement qui s'installe**
-1. Mets **MONTEE** à 2 secondes. Les LFO branchés démarrent à zéro puis prennent de la force.
+1. Mets **MONTEE** à 2 secondes sur la carte voulue. Le LFO démarre à zéro puis prend de la force.
 
-**Vibrato**
-1. Onglet LFO, colonne 2 : forme **Sinus**, synchro **LIBRE**, **VITESSE** vers 5 à 6 Hz.
-2. Onglet **ROUTES**, une ligne libre : SOURCE **LFO 2**, CIBLE **PITCH  HAUTEUR**, QUANTITE autour de **3 %** (tu peux taper la valeur). À 100 %, la hauteur bouge de ±12 demi-tons : on reste donc dans les petites valeurs.
-3. Pour un vibrato qui s'installe après l'attaque de la note, mets **MONTEE** à 0,5 ou 1 seconde (elle agit sur tous les LFO).
+**Vibrato qui dépend de la molette**
+1. Carte 2 : forme **Sinus**, synchro **LIBRE**, **VITESSE** vers 5 à 6 Hz.
+2. Cible 1 : **PITCH HAUTEUR**, quantité autour de **3 %** (à 100 %, la hauteur bouge de ±12 demi-tons : on reste dans les petites valeurs).
+3. Dosage : **DOSE : MOLETTE**, curseur à 100 % : pas de molette, pas de vibrato.
 
 **Trémolo**
-1. Même principe, avec la CIBLE **AMP  VOLUME** et une QUANTITE de 20 à 40 %.
+1. Même principe, avec la cible **AMP VOLUME** et une quantité de 20 à 40 %.
 
 **Même mouvement à chaque note**
 1. Choisis une synchro (1/4, 1/8…) au lieu de LIBRE : la phase de départ ne change plus d'une note à l'autre.
@@ -276,9 +310,13 @@ Les potards **VITESSE de LFO 1 et LFO 2** acceptent un glissé (§9). Exemple : 
 
 ### ENVELOPPES
 Trois enveloppes, chacune avec le dessin de sa courbe et quatre potards A D S R (attaque, décroissance, niveau tenu, relâchement) :
-- **VOLUME** : le volume dans le temps.
-- **FILTRE** : sert de source ENV FILTRE ; son dosage se fait avec **ENV** dans FILTRES.
-- **MOD** : sert de source ENV MOD ; **QTE MOD** l'envoie sur POSITION de A.
+- **ENV VOLUME** : le volume dans le temps.
+- **ENV FILTRE** : sert de source ENV FILTRE ; son dosage se fait avec **ENV** dans chaque module du SOUSTRACTIF (FILTRE 1, FILTRE 2, MODULE 3 et 4).
+- **ENV MOD** : sert de source ENV MOD ; **QTE MOD** l'envoie sur POSITION de A. Chaque module du soustractif peut aussi la choisir.
+
+![Onglet ENVELOPPES](docs/enveloppes.png)
+
+**Sous ENV FILTRE et ENV MOD, une ligne « pilote : »** liste tout ce que l'enveloppe commande en ce moment (par exemple « FILTRE 1 coupure +60 % », « MODULE 3 coupure +30 % », ou une route). Si rien n'est branché, tu lis « rien pour l'instant ». Plus besoin de deviner quel filtre elle fait bouger.
 
 ### JEU
 - **MACRO 1 à 4** : des potards libres. Glisse une pastille MACRO sur plusieurs potards, puis tourne la macro : tous bougent ensemble.
@@ -286,24 +324,31 @@ Trois enveloppes, chacune avec le dessin de sa courbe et quatre potards A D S R 
 - **NIV CLAVIER** : le niveau monte ou descend selon la note (±6 dB par octave).
 - **BEND** : portée de la molette de hauteur, en demi-tons (1 à 24).
 
-### ROUTES (tous les branchements)
-L'onglet affiche les **12 branchements possibles**, en deux colonnes de six lignes. Le nom de l'onglet donne le compte : « ROUTES 5/12 ». Chaque ligne a :
+### ROUTES (les 12 branchements libres)
+L'onglet affiche les **12 branchements libres**, en deux colonnes de six lignes. Le nom de l'onglet donne le compte : « ROUTES 5/12 ». Chaque ligne a :
 - **SOURCE** : une des pastilles (menu).
-- **CIBLE** : un réglage du moteur (menu). On y trouve les 20 potards qui acceptent le glissé, et aussi **PITCH HAUTEUR**, **AMP VOLUME**, **ENV DECAY VOLUME**, **ENV DECAY FILTRE** et **PITCH QTE ENV PITCH**.
+- **CIBLE** : un réglage du moteur (menu de 42 cibles). On y trouve tous les potards qui acceptent le glissé, et aussi **PITCH HAUTEUR**, **AMP VOLUME**, **ENV DECAY VOLUME**, **ENV DECAY FILTRE**, **PITCH QTE ENV PITCH**, **FILTRE 2 RESO**, **FORME** du filtre 1 et des modules 3 et 4, et les **INTENSITE** des LFO et des dessins. Les noms sont rangés par module : la coupure du filtre 1 s'appelle **FILTRE  CUTOFF** et sa résonance **FILTRE  RESO**.
 - **QUANTITE** : de −100 % à +100 %. Glisse le curseur, ou **clique sur le nombre et tape la valeur** (ex. 3 pour 3 %).
 - **x** : supprime la ligne.
 
 Les branchements faits par glissé apparaissent ici, et inversement. Quand tu choisis une source et une cible sur une ligne vide, la quantité se met toute seule à 50 % pour que ça s'entende.
 
-### DESSIN (la courbe que tu dessines)
-C'est un cinquième LFO, dont tu dessines toi-même la forme. Sa pastille est **DESSIN**.
+![Onglet ROUTES](docs/routes.png)
+
+### DESSIN (quatre courbes que tu dessines)
+Ce sont **quatre LFO dont tu dessines toi-même la forme**. Leurs pastilles sont **DESSIN 1, 2, 3, 4**. En haut de l'onglet, des boutons **DESSIN 1 à 4** choisissent celui que tu édites.
+
+![Onglet DESSIN](docs/dessin.png)
+
 - **Cadre** : dessine à la souris. Chaque colonne est une marche ; le haut du cadre = +1, le milieu = 0, le bas = −1. Tire la souris pour tracer en continu. **Clic droit = remet la marche à zéro.**
 - Les boutons **RAMPE, SINUS, ALEA, ESCALIER, PLAT** remplissent d'un coup la courbe de départ (ALEA tire de nouvelles valeurs à chaque clic). Retouche-la ensuite à la souris.
 - **PAS** : nombre de marches utilisées, de 2 à 32.
 - **LISSAGE** : 0 = escalier net, 1 = rampe continue entre les marches.
 - **Menu de synchro** et **VITESSE** : comme pour les LFO (§10). VITESSE est grisé quand la synchro est active.
+- **INTENSITE** : la force du dessin (modulable, comme pour les LFO).
+- **DOSAGE** et **3 CIBLES** : comme sur la carte d'un LFO. Un dessin n'a pas de MONTEE ni de zone de vitesse.
 - Le cadre indique la durée d'un cycle et celle d'un pas (« 1 CYCLE = 1.000 s (16 pas de 62.5 ms) »). Une ligne violette le parcourt (ralentie au-delà de 8 Hz pour rester lisible).
-- MONTEE ne s'applique pas à DESSIN.
+- Les dessins 2, 3 et 4 démarrent avec des courbes d'exemple (une vague, un escalier, une alternance) mais **n'ont aucune cible** au départ : tant que tu ne les branches pas, ils ne changent rien au son. Un dessin que rien n'utilise n'est pas calculé (pas de poids pour le processeur).
 
 ### SEQ (séquenceur)
 - **PLAY** : lance le séquenceur. **REC** : enregistre ce que tu joues.
@@ -315,20 +360,36 @@ C'est un cinquième LFO, dont tu dessines toi-même la forme. Sa pastille est **
 - Voies : NOTE = hauteur, VELO = force, DUREE = longueur du pas, PROBA = chance (en %) que le pas joue, GLISSE = glissé vers le pas suivant, **MOD = valeur envoyée à la source SEQ** (0 à 100 %), que tu peux brancher sur n'importe quel potard.
 - **ALEA** remplit la voie au hasard. **VIDER** l'efface. `<` `>` décalent tout. **COPIE / COLLE** recopient un motif.
 
+![Séquenceur et clavier](docs/sequenceur.png)
+
 ---
 
 ## 12. Effets et sortie
 
-Quatre onglets d'effets, chacun avec son **MIX** (0 = effet absent) :
+### EFFETS (panneau du bas, à droite)
+
+Six onglets :
 
 | Onglet | Réglages |
 |---|---|
+| **DISTO** | La distorsion par voix (§8). |
+| **RACK** | **4 emplacements d'effets en série**, placés après l'égaliseur final et avant le compresseur. Les boutons **1 à 4** choisissent l'emplacement. Pour chacun : un menu de type, un bouton **ACTIF**, **MIX** et quatre potards **A à D** dont le **nom et la valeur affichée changent avec le type** (ex. « BITS », « FREQ »). |
 | **CHORUS** | MIX, VITESSE, PROFOND., DELAI, FEEDBACK |
 | **DELAY** | MIX, TEMPS, FEEDBACK, AIGU, GRAVE ; menu de synchro (LIBRE, 1/4, 1/8, 1/8 PT, 1/16, 1/16 T, 1/2) ; mode STEREO ou PING-PONG |
 | **REVERB** | MIX, TAILLE, AMORTI, PRE-DELAY, AIGU, GRAVE |
 | **PHASER** | MIX, VITESSE, PROFOND., FEEDBACK, CENTRE |
 
-**SORTIE** (en dessous) : **COMP SEUIL**, **RATIO**, **COMP MIX** (compresseur), **LARGEUR** (stéréo), **EQ** (gain de sortie, ±12 dB), **LIMITEUR** (plafond de sortie).
+Les effets du **RACK** (20 au choix) : BITCRUSH, RING MOD, DECALEUR FREQ, RESONATEUR, FORMANTS, GATE RYTHMIQUE, STUTTER, SHIMMER, BANDE MAGNETIQUE, LO-FI, ROTARY, PAN / TREMOLO, WAVESHAPER, AUTO-WAH, LIMITEUR, COMPRESSEUR, GLUE, MAXIMIZER, EXCITER, IMAGER.
+
+### MASTER (la sortie)
+
+Trois onglets :
+
+| Onglet | Réglages |
+|---|---|
+| **COMPRESSEUR** | SEUIL, RATIO, ATTAQUE, RELEASE, MAKEUP, MIX (0 = compresseur absent). |
+| **LIMITEUR LARGEUR** | **PLAFOND** : niveau maximum de sortie. **RELEASE** : vitesse de remontée du limiteur. **ANTI-ECR.** : coupe doucement les pointes avant le limiteur (0 = inactif). **LARGEUR** : largeur stéréo (100 % = normal). |
+| **EQ FINAL** | Un égaliseur à **8 bandes avec sa courbe**. Clic sur un point : le choisir. Glisser : changer sa fréquence et son gain. **Double-clic** : allumer ou éteindre la bande. **Molette** : changer la largeur (Q). Les boutons 1 à 8 choisissent une bande, avec ses réglages **FREQ, GAIN, Q**, son **type** (COUPE-BAS, SHELF GRAVE, CLOCHE, SHELF AIGU, COUPE-HAUT) et **ACTIF**. **SORTIE EQ** : gain de sortie de l'égaliseur (±12 dB). |
 
 ---
 
@@ -336,7 +397,8 @@ Quatre onglets d'effets, chacun avec son **MIX** (0 = effet absent) :
 
 Pour ne pas te faire chercher ce qui n'est pas encore là :
 
-- **Hauteur et volume** : pas de glissé possible dessus, on les branche par l'onglet **ROUTES**.
+- **Hauteur et volume** : pas de glissé possible dessus, on les branche par l'onglet **ROUTES** ou par une carte.
 - **Courbe de la modulation** : le moteur sait faire des courbes (douce, en escalier…) mais ni le clic droit ni l'onglet ROUTES ne les proposent.
 - **VITESSE de LFO 3 et 4** : non modulable.
-- **12 branchements au maximum** pour tout le synthé.
+- **12 branchements libres au maximum** (plus les 3 cibles de chaque carte).
+- Les effets du **RACK** et l'**égaliseur final** à 8 bandes sont nouveaux dans l'écran : ils sont réglables, mais tout n'a pas encore été écouté en profondeur. C'est à toi de juger à l'oreille.

@@ -115,7 +115,53 @@ inline float shapeCurve (int c, float v) noexcept
     return v < 0.0f ? -shapeCurveUnit (c, -v) : shapeCurveUnit (c, v);
 }
 
-// Distorsion : 0 SOFT, 1 HARD, 2 FOLD, 3 CRUSH, 4 ASYM. amt : 0..1
+//==============================================================================
+// Identifiants des modulateurs : 0..3 = LFO 1..4, 4..7 = DESSIN 1..4.
+// Chacun a une « carte » : intensité propre, dosage (molette / vélocité / aftertouch) et 3 cibles directes (cible + quantité).
+// Pour le LFO 1, la quantité de la 1re cible est l'ancien réglage « lfoDepth » (cible par défaut : position de l'oscillateur A),
+// ce qui garde le son des anciens presets.
+//==============================================================================
+namespace mdids
+{
+inline constexpr const char* const rate[8]    = { "lfoRate", "lfo2Rate", "lfo3Rate", "lfo4Rate", "dwRate", "dw2Rate", "dw3Rate", "dw4Rate" };
+inline constexpr const char* const sync[8]    = { "lfoSync", "lfo2Sync", "lfo3Sync", "lfo4Sync", "dwSync", "dw2Sync", "dw3Sync", "dw4Sync" };
+inline constexpr const char* const shape[4]   = { "lfoShape", "lfo2Shape", "lfo3Shape", "lfo4Shape" };
+inline constexpr const char* const smooth[4]  = { "dwSmooth", "dw2Smooth", "dw3Smooth", "dw4Smooth" };
+inline constexpr const char* const steps[4]   = { "dwSteps", "dw2Steps", "dw3Steps", "dw4Steps" };
+inline constexpr const char* const inten[8]   = { "lfo1Int", "lfo2Int", "lfo3Int", "lfo4Int", "dw1Int", "dw2Int", "dw3Int", "dw4Int" };
+inline constexpr const char* const dose[8]    = { "lfo1Dose", "lfo2Dose", "lfo3Dose", "lfo4Dose", "dw1Dose", "dw2Dose", "dw3Dose", "dw4Dose" };
+inline constexpr const char* const doseAmt[8] = { "lfo1DoseAmt", "lfo2DoseAmt", "lfo3DoseAmt", "lfo4DoseAmt", "dw1DoseAmt", "dw2DoseAmt", "dw3DoseAmt", "dw4DoseAmt" };
+inline constexpr const char* const fade[4]    = { "lfo1Fade", "lfo2Fade", "lfo3Fade", "lfo4Fade" };
+inline constexpr const char* const zone[4]    = { "lfo1Zone", "lfo2Zone", "lfo3Zone", "lfo4Zone" };
+inline constexpr const char* const tg[8][3]   = { { "lfo1T1", "lfo1T2", "lfo1T3" }, { "lfo2T1", "lfo2T2", "lfo2T3" }, { "lfo3T1", "lfo3T2", "lfo3T3" }, { "lfo4T1", "lfo4T2", "lfo4T3" },
+                                        { "dw1T1", "dw1T2", "dw1T3" }, { "dw2T1", "dw2T2", "dw2T3" }, { "dw3T1", "dw3T2", "dw3T3" }, { "dw4T1", "dw4T2", "dw4T3" } };
+inline constexpr const char* const am[8][3]   = { { "lfoDepth", "lfo1A2", "lfo1A3" }, { "lfo2A1", "lfo2A2", "lfo2A3" }, { "lfo3A1", "lfo3A2", "lfo3A3" }, { "lfo4A1", "lfo4A2", "lfo4A3" },
+                                        { "dw1A1", "dw1A2", "dw1A3" }, { "dw2A1", "dw2A2", "dw2A3" }, { "dw3A1", "dw3A2", "dw3A3" }, { "dw4A1", "dw4A2", "dw4A3" } };
+inline constexpr int srcOf[8]           = { 1, 8, 14, 15, 16, 19, 20, 21 };       // numéro de la source de modulation de chaque modulateur
+inline constexpr int intTarget[8]       = { 31, 32, 33, 34, 35, 36, 37, 38 };     // cible « intensité » de chaque modulateur
+inline constexpr const char* const drawId[4]  = { "draw", "draw2_", "draw3_", "draw4_" };
+}
+
+// Modules 3 et 4 de la chaîne soustractive
+namespace mkids
+{
+inline constexpr const char* const type[2]   = { "m3Type", "m4Type" };
+inline constexpr const char* const mix[2]    = { "m3Mix", "m4Mix" };
+inline constexpr const char* const freq[2]   = { "m3Freq", "m4Freq" };
+inline constexpr const char* const res[2]    = { "m3Res", "m4Res" };
+inline constexpr const char* const a[2]      = { "m3A", "m4A" };
+inline constexpr const char* const b[2]      = { "m3B", "m4B" };
+inline constexpr const char* const c[2]      = { "m3C", "m4C" };
+inline constexpr const char* const env[2]    = { "m3Env", "m4Env" };
+inline constexpr const char* const envSel[2] = { "m3EnvSel", "m4EnvSel" };
+inline constexpr const char* const key[2]    = { "m3Key", "m4Key" };
+}
+
+// Ordre de la chaine soustractive : numero de permutation 0..23 (0 = filtre 1, filtre 2, module 3, module 4) <-> ordre des 4 modules
+std::array<int, 4> chainOrderFromIndex (int index);
+int chainIndexFromOrder (const std::array<int, 4>& order);
+
+// Distorsion : 0 SOFT, 1 HARD, 2 FOLD, 3 CRUSH, 4 ASYM, 5 CHEBYSHEV, 6 DOUX>DUR. amt : 0..1
 inline float distShape (int type, float amt, float x) noexcept
 {
     const float g = std::exp2 (amt * 5.0f);                       // gain de 1 à 32
@@ -128,6 +174,19 @@ inline float distShape (int type, float amt, float x) noexcept
         {
             const float levels = std::exp2 (14.0f - amt * 12.0f);
             return std::round (x * levels) / levels;
+        }
+        case 5:                                                                           // Chebyshev : on ajoute les harmoniques 3 et 5 (un son qui « s'ouvre » sans grésiller)
+        {
+            const float u = std::tanh (x * (0.9f + 1.6f * amt));
+            const float u2 = u * u, u3 = u2 * u;
+            const float t3 = 4.0f * u3 - 3.0f * u, t5 = 16.0f * u3 * u2 - 20.0f * u3 + 5.0f * u;
+            const float m = juce::jmin (1.0f, amt * 1.4f);
+            return ((1.0f - 0.55f * m) * u + 0.55f * m * (0.6f * t3 + 0.4f * t5)) * 0.9f;
+        }
+        case 6:                                                                           // doux -> dur : la quantité fait passer de la saturation douce à l'écrêtage franc
+        {
+            const float u = g * x, k = 2.0f + 14.0f * amt * amt;
+            return 0.9f * u / std::pow (1.0f + std::pow (std::fabs (u), k), 1.0f / k);
         }
         default:                                                                          // asymétrique : harmoniques paires
         {
@@ -294,6 +353,9 @@ class SynthVoice : public juce::SynthesiserVoice
 public:
     static constexpr int maxUnison = 7;
     static constexpr int numMixSlots = 12;
+    static constexpr int numSources = 22;       // sources de modulation (0 = aucune)
+    static constexpr int numTargets = 42;       // cibles de modulation (0 = aucune)
+    static constexpr int numModulators = 8;     // 4 LFO + 4 dessins : chacun a sa carte (3 cibles directes)
 
     SynthVoice (juce::AudioProcessorValueTreeState& state, const WavetableBank& wavetables,
                 std::atomic<float>& modWheelRef, std::atomic<float>& pressureRef, std::atomic<float>& seqModRef, std::atomic<double>& bpmRef);
@@ -361,8 +423,8 @@ private:
     std::array<std::array<float, 4096>, 2> combBuf {};      // filtre en peigne (COMB)
     int combPos = 0;
     double lfo4Phase = 0.0;
-    double drawPhase = 0.0;
-    std::array<std::atomic<float>*, 32> drawParams {};   // courbe dessinée (32 points)
+    std::array<double, 4> drawPhases {};                                  // 4 dessins
+    std::array<std::array<std::atomic<float>*, 32>, 4> drawParams {};     // courbes dessinées (32 points chacune)
     juce::Random rng;
 
     // Bruit, enveloppe de hauteur, distorsion
@@ -593,9 +655,22 @@ private:
     bool  ampWasAudible = false;         // l'enveloppe de volume a deja depasse -60 dB depuis le debut de la note
     int   silentRun = 0;                 // echantillons de suite a -100 dB
     float cutoffHeld = 1000.0f;          // cutoff du filtre, recalcule tous les 4 echantillons
-    float drV[4] {}, drT[4] {};          // derive lente propre a la voix (hauteur, position, cutoff, niveau)
+    float drV[8] {}, drT[8] {};          // derive lente propre a la voix (hauteur, position, cutoff, niveau ; puis, si VIE ETENDUE : cutoff 2, hauteur B, reso, duree des enveloppes)
     int   drCount = 0;
     float tolPitch = 0.0f, tolCut = 0.0f, tolLvl = 1.0f, envJit = 1.0f;     // tolerances de la voix, tirees a chaque note
+    float tolB = 0.0f, tolCut2 = 0.0f;                                      // tolerances supplementaires (VIE ETENDUE)
+    float modIntOff[numModulators] {};                                      // intensite des modulateurs pilotee par la matrice (valeur de l'echantillon precedent)
+
+    // Modules 3 et 4 de la chaîne soustractive (EQ, coupe-bande, filtres à caractère) : états de chacun
+    struct ChainMod
+    {
+        ms::NlFilter nlf;
+        ms::Biquad bq[3];
+        int lastType = -1;
+        float lastF = -1.0f, lastR = -1.0f, lastA = -1.0f, lastB = -1.0f, lastC = -1.0f;
+        void reset() { nlf.reset(); for (auto& b : bq) b.reset(); lastType = -1; }
+    };
+    std::array<ChainMod, 2> chainMods;
     float finLp[2] {};
     float finXp[2] {}, finFp[2] {};          // etat ADAA de la finition
     float rateMul[4] { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -714,6 +789,7 @@ private:
 
     juce::ValueTree makeState();
     void applyState (const juce::ValueTree&);
+    void migrateLegacyParams();          // anciens reglages -> reglages actuels (meme son)
     void generateSequencerMidi (juce::MidiBuffer&, int numSamples);
     void applyEffects (juce::AudioBuffer<float>&);
 
@@ -723,6 +799,7 @@ private:
     std::atomic<float> pressure { 0.0f };    // aftertouch (pression de canal ou par note), lu par les voix
     std::atomic<float> seqMod { 0.0f };      // voie MOD du pas courant du sequenceur (source de modulation SEQ), lue par les voix
     bool seqWasOn = false;
+    float lastLimRel = 60.0f;                // derniere valeur de release envoyee au limiteur
     int limQuietSamples = 0;                 // echantillons de suite sous 70 % du plafond du limiteur (il est saute au-dela de 0,3 s)
     double dlWob = 0.0;                      // ondulation lente du delay
     std::atomic<double> hostBpm { 120.0 };   // tempo de l'hôte, lu par les voix (LFO synchronisés)

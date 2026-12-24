@@ -3667,7 +3667,7 @@ void MonSyntheEditor::drawFilter2Viz (juce::Graphics& g, juce::Rectangle<float> 
 //==============================================================================
 void DrawLfoView::setPoint (int index, float value)
 {
-    if (auto* p = proc.apvts.getParameter ("draw" + juce::String (index + 1)))
+    if (auto* p = proc.apvts.getParameter (juce::String (mdids::drawId[idx]) + juce::String (index + 1)))
         p->setValueNotifyingHost (p->convertTo0to1 (juce::jlimit (-1.0f, 1.0f, value)));
 }
 
@@ -3692,7 +3692,7 @@ void DrawLfoView::setShape (int kind)
 
 void DrawLfoView::paintAt (const juce::MouseEvent& e)
 {
-    const int n = juce::jlimit (2, 32, (int) std::round (proc.apvts.getRawParameterValue ("dwSteps")->load()));
+    const int n = juce::jlimit (2, 32, (int) std::round (proc.apvts.getRawParameterValue (mdids::steps[idx])->load()));
     const float w = (float) getWidth(), h = (float) getHeight();
     const int idx = juce::jlimit (0, n - 1, (int) (e.position.x / w * (float) n));
     const float val = e.mods.isPopupMenu() ? 0.0f : 1.0f - 2.0f * juce::jlimit (0.0f, 1.0f, e.position.y / h);
@@ -3715,8 +3715,8 @@ void DrawLfoView::paint (juce::Graphics& g)
 {
     const auto r = getLocalBounds().toFloat();
     const auto col = Pal::role (3);
-    const int n = juce::jlimit (2, 32, (int) std::round (proc.apvts.getRawParameterValue ("dwSteps")->load()));
-    const float smooth = proc.apvts.getRawParameterValue ("dwSmooth")->load();
+    const int n = juce::jlimit (2, 32, (int) std::round (proc.apvts.getRawParameterValue (mdids::steps[idx])->load()));
+    const float smooth = proc.apvts.getRawParameterValue (mdids::smooth[idx])->load();
 
     g.setColour (Pal::bg.withAlpha (0.6f));
     g.fillRect (r);
@@ -3732,7 +3732,7 @@ void DrawLfoView::paint (juce::Graphics& g)
     auto yOf = [&] (float v) { return r.getY() + r.getHeight() * (1.0f - v) * 0.5f; };
     float val[33];
     for (int i = 0; i < n; ++i)
-        val[i] = proc.apvts.getRawParameterValue ("draw" + juce::String (i + 1))->load();
+        val[i] = proc.apvts.getRawParameterValue (juce::String (mdids::drawId[idx]) + juce::String (i + 1))->load();
     val[n] = val[0];
 
     // barres des pas
@@ -3765,8 +3765,8 @@ void DrawLfoView::paint (juce::Graphics& g)
 
     // Indication de temps : durée d'un cycle, d'un pas, et graduations en secondes (ou en temps si synchro)
     {
-        const int sync = (int) proc.apvts.getRawParameterValue ("dwSync")->load();
-        const float rate = proc.apvts.getRawParameterValue ("dwRate")->load();
+        const int sync = (int) proc.apvts.getRawParameterValue (mdids::sync[4 + idx])->load();
+        const float rate = proc.apvts.getRawParameterValue (mdids::rate[4 + idx])->load();
         const double bpm = proc.getHostBpm() > 1.0 ? proc.getHostBpm() : 120.0;
         const double cycleSec = sync > 0 ? MonSyntheProcessor::lfoBeatsPerCycle (sync) * 60.0 / bpm : 1.0 / juce::jmax (0.01, (double) rate);
         const double stepMs = cycleSec * 1000.0 / (double) n;
