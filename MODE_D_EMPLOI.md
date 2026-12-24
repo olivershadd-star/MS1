@@ -1,6 +1,6 @@
 # MS1 — Mode d'emploi
 
-*MS1 par ANKS Labs, version 0.5.x. Tout tient sur une seule page. Ce document suit l'écran de haut en bas, puis détaille la modulation, les LFO et les dessins. Le numéro 0.x veut dire « en recherche » : MS1 se juge à l'oreille et continue d'évoluer.*
+*MS1 par ANKS Labs, version 1.3.x. Tout tient sur une seule page. Ce document suit l'écran de haut en bas, puis détaille la modulation, les LFO et les dessins. MS1 se juge à l'oreille et continue d'évoluer.*
 
 ---
 

@@ -24,7 +24,7 @@ Clique sur **Télécharger** en haut de cette page : tu arrives sur la page des 
 - **`MS1-Standalone-vX.Y.Z.exe`** : l'application autonome. Tu la lances, rien à installer.
 - **`MS1-vX.Y.Z-Windows.zip`** : le plugin VST3 pour Ableton, avec un `LISEZ-MOI` et le mode d'emploi dedans.
 
-(Remplace `X.Y.Z` par le numéro de la version, par exemple `0.5.0`.)
+(Remplace `X.Y.Z` par le numéro de la version, par exemple `1.3.0`.)
 
 **Application autonome**
 1. Lance `MS1-Standalone-vX.Y.Z.exe` (ou, dans le ZIP, `MS1-Standalone.exe`).
@@ -88,13 +88,12 @@ Dans le menu des tables, **MES FICHIERS** te laisse charger un fichier audio (.w
 
 - Pour l'instant : **Windows 64 bits** uniquement (VST3 et application autonome). Pas de version Mac ni de format AU.
 - MS1 est la version à **deux oscillateurs**. Sa suite, à trois oscillateurs, s'appelle **MS2**.
-- Les numéros **0.x** veulent dire « en recherche » : MS1 évolue encore et se juge à l'oreille. Un numéro **1.x** viendra quand la version sera déclarée stable.
 
 ## Historique des versions
 
 | Version | Ce qui change |
 |---|---|
-| **0.5.0** | **Gros chantier sur le son et l'écran.** Chaîne de 4 modules filtres/égaliseurs rangeables dans l'ordre voulu, 3 nouveaux filtres (MS-20, SEM, OTA) et 10 types de module ; LFO refaits (cartes avec 3 cibles, dosage, zone de vitesse, montée par LFO) ; 4 dessins au lieu d'un ; enveloppes qui disent ce qu'elles pilotent ; rack de 4 effets (20 effets au choix) et distorsion à 7 types ; master complet (compresseur, limiteur, anti-écrêtage, égaliseur final à 8 bandes) ; réglage **VIE**. Les anciens presets sonnent comme avant. |
+| **1.3.0** | **Gros chantier sur le son et l'écran.** Chaîne de 4 modules filtres/égaliseurs rangeables dans l'ordre voulu, 3 nouveaux filtres (MS-20, SEM, OTA) et 10 types de module ; LFO refaits (cartes avec 3 cibles, dosage, zone de vitesse, montée par LFO) ; 4 dessins au lieu d'un ; enveloppes qui disent ce qu'elles pilotent ; rack de 4 effets (20 effets au choix) et distorsion à 7 types ; master complet (compresseur, limiteur, anti-écrêtage, égaliseur final à 8 bandes) ; réglage **VIE**. Les anciens presets sonnent comme avant. |
 | **0.4.1** | Onglet **DESSIN** (dessine toi-même la courbe d'un LFO) et **MES FICHIERS** (tes propres tables d'onde). |
 | **0.4.0** | Modulation plus claire : onglet **LFO** retravaillé, onglet **ROUTES** (les 12 branchements en liste), mode d'emploi complet. |
 | **0.3.0** | Environ 40 % de processeur en moins pour le même son (jusqu'à la moitié dans les cas lourds), démarrage 4 fois plus rapide. |
