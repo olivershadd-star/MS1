@@ -3652,7 +3652,7 @@ juce::StringArray MonSyntheProcessor::modTargetNames()
              "OSC A  WARP", "OSC B  WARP", "FM/RING  FM", "FM/RING  RING",
              "DISTO  QUANTITE", "BRUIT  NIVEAU", "PITCH  QTE ENV PITCH",
              "FILTRE 2  CUTOFF", "FILTRE 2  VOYELLE", "LFO  VITESSE", "LFO 2  VITESSE", "OSC A  NIVEAU",
-             // ajouts de la 1.3.0 (les numeros d'avant ne changent pas)
+             // ajouts de la 1.4.0 (les numeros d'avant ne changent pas)
              "MODULE 3  COUPURE", "MODULE 3  RESO", "MODULE 4  COUPURE", "MODULE 4  RESO", "FILTRE 2  RESO",
              "LFO 1  INTENSITE", "LFO 2  INTENSITE", "LFO 3  INTENSITE", "LFO 4  INTENSITE",
              "DESSIN 1  INTENSITE", "DESSIN 2  INTENSITE", "DESSIN 3  INTENSITE", "DESSIN 4  INTENSITE",
